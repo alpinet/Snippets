@@ -113,7 +113,7 @@ function PromptCard({ count, sunday, published, line }: {
   } else if (sunday) {
     title = 'Looking back, what mattered this week?';
     sub = count === 0
-      ? 'Add up to 3 moments, then keep your week.'
+      ? 'Add up to 3 moments from any day, then keep your week.'
       : `${count} of 3 moments. Keep your week when you’re ready.`;
   } else {
     title = 'What mattered to you this week?';
@@ -170,16 +170,22 @@ function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
             </View>
           </Card>
         ) : null}
+        {/* Earlier days this week are open too: a quiet "Add" on each empty one. */}
         {!snippets.length && !showAddSlot ? (
-          <Pressable
-            disabled={isFuture || !canAdd}
-            onPress={onAdd}
-            accessibilityLabel={`Add a moment on ${label}`}
-            hitSlop={{ top: 8, bottom: 8 }}
-            style={styles.emptyDay}
-          >
-            {!isFuture ? <View style={styles.dash} /> : null}
-          </Pressable>
+          !isFuture && canAdd ? (
+            <Pressable
+              onPress={onAdd}
+              accessibilityRole="button"
+              accessibilityLabel={`Add a moment on ${label}`}
+              hitSlop={{ top: 8, bottom: 8 }}
+              style={({ pressed }) => [styles.emptyDay, styles.addDay, pressed && { opacity: 0.6 }]}
+            >
+              <Plus size={15} color={colors.ink2} strokeWidth={iconStroke} />
+              <Text style={styles.addDayText}>Add</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.emptyDay}>{!isFuture ? <View style={styles.dash} /> : null}</View>
+          )
         ) : null}
       </View>
     </View>
@@ -245,6 +251,8 @@ const styles = StyleSheet.create({
   addInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginRight: 40 },
   addText: { color: colors.accent, fontSize: 17, fontWeight: '500' },
   emptyDay: { flex: 1, justifyContent: 'center' },
+  addDay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4 },
+  addDayText: { fontSize: 15, color: colors.ink2 },
   dash: { width: 14, height: 1, backgroundColor: colors.hairlineStrong },
   footnote: { textAlign: 'center', marginTop: 18, color: colors.ink2 },
 });
