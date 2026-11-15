@@ -8,9 +8,9 @@ import { MediaThumb } from '../../components/media';
 import {
   Badge, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
-import { api, kindLabel, type MonthPicks, type Snippet, type Week } from '../../lib/api';
+import { kindLabel, type MonthPicks, type Snippet, type Week } from '../../lib/api';
 import { aroundLastYear, monthToPick, threadsForYear, type Thread } from '../../lib/lookback';
-import { invalidateSnippets, useArchive, useMonthPicks, usePickMonth } from '../../lib/queries';
+import { invalidateSnippets, keepPastWeek, useArchive, useMonthPicks, usePickMonth } from '../../lib/queries';
 import {
   addDays, currentWeekStart, formatLongDate, formatMonth, formatWeekRange, monthKey, monthName, parseISODate, today,
 } from '../../lib/week';
@@ -71,13 +71,14 @@ export default function Lookback() {
         continue;
       }
       out.push({ kind: 'week', key: ws, week: w });
-      if (saved === 0 && lastYear) out.push({ kind: 'lastYear', key: 'last-year', snippet: lastYear });
-      if (saved === 1 && lastMonth) out.push({ kind: 'lastMonth', key: 'last-month', week: lastMonth });
-      if (saved === 3 && random) out.push({ kind: 'random', key: 'random', snippet: random });
+      // One memory at a time, after the most recent week: last year, else last month, else a random one.
+      if (saved === 0) {
+        if (lastYear) out.push({ kind: 'lastYear', key: 'last-year', snippet: lastYear });
+        else if (lastMonth && lastMonth.weekStart !== ws) out.push({ kind: 'lastMonth', key: 'last-month', week: lastMonth });
+        else if (random) out.push({ kind: 'random', key: 'random', snippet: random });
+      }
       saved += 1;
     }
-    if (past.length < 2 && lastMonth) out.push({ kind: 'lastMonth', key: 'last-month', week: lastMonth });
-    if (past.length < 4 && random) out.push({ kind: 'random', key: 'random', snippet: random });
     return out;
   }, [past, shuffle, picks.data]);
 
@@ -94,13 +95,12 @@ export default function Lookback() {
       ) : past.length === 0 ? (
         <EmptyState
           title="Your weeks will collect here"
-          body="Every week you save becomes part of your scrapbook. Missed one? You can add it anytime."
-          action={<PrimaryButton title="Backfill a week" onPress={() => router.push('/backfill')} />}
+          body="Every week you keep collects here. Missed one? You can add it anytime."
+          action={<PrimaryButton title="Add a past week" onPress={() => router.push('/backfill')} />}
         />
       ) : (
         <>
           {toPick ? <MonthPickCard month={toPick.month} snippets={toPick.snippets} /> : null}
-          {threads.length ? <Threads threads={threads} /> : null}
           <Segmented value={view} onChange={setView} />
           {view === 'calendar' ? (
             <CalendarView snippets={all} />
@@ -112,8 +112,14 @@ export default function Lookback() {
             ))}
           </View>
           )}
+          {threads.length ? (
+            <>
+              <Text style={[type.label, { marginTop: 28, marginBottom: 10 }]}>Threads this year</Text>
+              <Threads threads={threads} />
+            </>
+          ) : null}
           <View style={{ alignItems: 'center', marginTop: 18 }}>
-            <TextButton title="Backfill a missed week" onPress={() => router.push('/backfill')} />
+            <TextButton title="Add a past week" onPress={() => router.push('/backfill')} />
           </View>
         </>
       )}
@@ -171,8 +177,7 @@ function TimelineEntry({ entry, onShuffle }: { entry: Entry; onShuffle: () => vo
             style={({ pressed }) => [styles.missed, pressed && { opacity: 0.6 }]}
           >
             <Text style={[type.body, { flex: 1, color: colors.ink2 }]}>{formatWeekRange(entry.weekStart)}</Text>
-            <Text style={type.small}>Nothing saved ·</Text>
-            <Text style={[type.small, { color: colors.accent, fontWeight: '500' }]}>Backfill</Text>
+            <Text style={[type.small, { color: colors.accent, fontWeight: '500' }]}>Add moments</Text>
           </Pressable>
         </Row>
       );
@@ -216,10 +221,10 @@ function TimelineEntry({ entry, onShuffle }: { entry: Entry; onShuffle: () => vo
 function NoticePrompt({ snippetId }: { snippetId: string }) {
   return (
     <View style={styles.notice}>
-      <Text style={[type.reflection, { fontSize: 15, lineHeight: 21, color: colors.ink2, flex: 1 }]}>
+      <Text style={[type.preview, { flex: 1 }]}>
         Looking back, what do you notice?
       </Text>
-      <TextButton title="Add a note" onPress={() => openMoment(snippetId, true)} style={{ fontSize: 14 }} />
+      <TextButton title="Add a note" onPress={() => openMoment(snippetId, true)} style={{ fontSize: 15 }} />
     </View>
   );
 }
@@ -238,7 +243,7 @@ function ResurfacedMoment({ snippet }: { snippet: Snippet }) {
             {kind ? ` · ${kind}` : ''}
           </Text>
           {latest ? (
-            <Text style={[type.reflection, { fontSize: 15, lineHeight: 21, color: colors.ink2, marginTop: 6 }]} numberOfLines={2}>
+            <Text style={[type.preview, { marginTop: 6 }]} numberOfLines={2}>
               “{latest.body}”
             </Text>
           ) : null}
@@ -319,7 +324,7 @@ function MonthPickCard({ month, snippets }: { month: string; snippets: Snippet[]
 }
 
 function WeekCard({ week, showTitle = true }: { week: Week; showTitle?: boolean }) {
-  const backfill = useMutation({ mutationFn: () => api.backfillWeek(week.weekStart), onSuccess: invalidateSnippets });
+  const backfill = useMutation({ mutationFn: () => keepPastWeek(week.weekStart), onSuccess: invalidateSnippets });
   const covers = week.snippets.map((s) => s.media[0]).filter(Boolean).slice(0, 3);
   const n = week.snippets.length;
   // Your archive counts your moments, never other people's replies.
@@ -331,9 +336,9 @@ function WeekCard({ week, showTitle = true }: { week: Week; showTitle?: boolean 
       style={styles.weekCard}
       onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
     >
-      {showTitle ? <Text style={[type.cardTitle, { fontSize: 18, marginBottom: 10 }]}>{formatWeekRange(week.weekStart)}</Text> : null}
+      {showTitle ? <Text style={[type.cardTitle, { fontSize: 17, marginBottom: 10 }]}>{formatWeekRange(week.weekStart)}</Text> : null}
       {week.line ? (
-        <Text style={[type.reflection, { fontSize: 16, lineHeight: 23, marginBottom: 10 }]}>“{week.line}”</Text>
+        <Text style={[type.quote, { marginBottom: 10 }]}>“{week.line}”</Text>
       ) : null}
       <View style={styles.strip}>
         {covers.map((m) => (
@@ -346,7 +351,7 @@ function WeekCard({ week, showTitle = true }: { week: Week; showTitle?: boolean 
           {unshared ? ' · not kept yet' : justForMe ? ` · ${justForMe === n ? 'all' : justForMe} just for you` : ''}
         </Text>
         {unshared ? (
-          <TextButton title="Keep this week" onPress={() => backfill.mutate()} disabled={backfill.isPending} style={{ fontSize: 14 }} />
+          <TextButton title="Keep this week" onPress={() => backfill.mutate()} disabled={backfill.isPending} style={{ fontSize: 15 }} />
         ) : null}
       </View>
     </Card>
@@ -412,16 +417,16 @@ const styles = StyleSheet.create({
   segment: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9 },
   segmentOn: {
     backgroundColor: colors.card,
-    shadowColor: '#5A4030', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1,
+    shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1,
   },
-  segmentText: { fontSize: 14, fontWeight: '500', color: colors.ink2 },
+  segmentText: { fontSize: 15, fontWeight: '500', color: colors.ink2 },
   strip: { flexDirection: 'row', gap: 10 },
   stripThumb: { width: 84, height: 84 },
   meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
   randomCard: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 14 },
   randomThumb: { width: 72, height: 72 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
-  threads: { marginBottom: 20, marginHorizontal: -gutter },
+  threads: { marginHorizontal: -gutter },
   thread: { width: 160, padding: 12 },
   threadThumbs: { flexDirection: 'row', gap: 4 },
   threadThumb: { width: 42, height: 42 },

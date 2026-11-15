@@ -61,7 +61,7 @@ function Month({ first, cell, byDay }: { first: ISODate; cell: number; byDay: Ma
   return (
     <View>
       <View style={styles.monthHeader}>
-        <Text style={[type.cardTitle, { fontSize: 18 }]}>{formatMonth(first)}</Text>
+        <Text style={[type.cardTitle, { fontSize: 17 }]}>{formatMonth(first)}</Text>
         {count ? (
           <Pressable
             hitSlop={10}
@@ -131,13 +131,13 @@ function Month({ first, cell, byDay }: { first: ISODate; cell: number; byDay: Ma
 
 const styles = StyleSheet.create({
   weekdays: { flexDirection: 'row', gap: GAP, marginBottom: 6 },
-  weekday: { fontSize: 11, fontWeight: '500', color: colors.ink3, textAlign: 'center' },
+  weekday: { fontSize: 11, fontWeight: '500', color: colors.ink2, textAlign: 'center' },
   share: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   day: { borderRadius: 10, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 1.25, borderColor: colors.accent },
-  dayNum: { fontSize: 14, color: colors.ink3 },
+  dayNum: { fontSize: 15, color: colors.ink3 },
   photoShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: 'rgba(30, 20, 15, 0.18)' },
   photoNum: {
     position: 'absolute', top: 4, left: 6, fontSize: 13, fontWeight: '600', color: '#fff',
@@ -147,5 +147,5 @@ const styles = StyleSheet.create({
     position: 'absolute', bottom: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3,
     backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center',
   },
-  multiText: { fontSize: 10, fontWeight: '600', color: colors.ink },
+  multiText: { fontSize: 11, fontWeight: '600', color: colors.ink },
 });

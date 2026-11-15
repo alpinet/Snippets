@@ -84,9 +84,9 @@ const styles = StyleSheet.create({
   rail: { position: 'absolute', left: LABEL_W / 2 - 0.5, top: 6, bottom: 6, width: 1, backgroundColor: colors.hairlineStrong },
   dayRow: { flexDirection: 'row', marginBottom: 12, minHeight: 30 },
   labelCol: { width: LABEL_W, marginRight: 12, alignItems: 'center', justifyContent: 'center' },
-  dayLabel: { fontSize: 16, color: colors.ink2, backgroundColor: colors.bg, paddingVertical: 4, minWidth: 40, textAlign: 'center' },
+  dayLabel: { fontSize: 17, color: colors.ink2, backgroundColor: colors.bg, paddingVertical: 4, minWidth: 40, textAlign: 'center' },
   entry: { flexDirection: 'row', alignItems: 'center', padding: 14 },
   who: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   thumb: { width: 72, height: 72 },
-  quiet: { fontSize: 14, color: colors.ink3, fontStyle: 'italic', alignSelf: 'flex-start', marginTop: 6 },
+  quiet: { fontSize: 15, color: colors.ink3, fontStyle: 'italic', alignSelf: 'flex-start', marginTop: 6 },
 });

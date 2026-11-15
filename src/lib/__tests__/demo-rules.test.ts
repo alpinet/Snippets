@@ -56,6 +56,22 @@ test('publishing only opens on Sunday', async () => {
   expect((await api.myWeek(currentWeekStart())).status).toBe('published');
 });
 
+test('grace window: last week can still be kept on Monday and Tuesday, not after', async () => {
+  const wk = currentWeekStart();
+  setClockOffset(6 * 86_400_000); // the Tuesday after
+  await expect(api.publishWeek(currentWeekStart())).rejects.toThrow('Sunday');
+  await expect(api.publishWeek(wk)).resolves.toBeUndefined();
+  expect((await api.myWeek(wk)).status).toBe('published');
+});
+
+test('grace window closes on Wednesday', async () => {
+  const wk = currentWeekStart();
+  setClockOffset(7 * 86_400_000);
+  await expect(api.publishWeek(wk)).rejects.toThrow('no longer');
+  await expect(api.backfillWeek(wk)).resolves.toBeUndefined();
+  expect((await api.myWeek(wk)).status).toBe('backfilled');
+});
+
 test('unlock: friends stay locked until you keep your week', async () => {
   toSunday();
   const wk = currentWeekStart();

@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1.25,
     borderStyle: 'dashed',
-    borderColor: 'rgba(191, 101, 71, 0.45)',
+    borderColor: colors.accentBorder,
     backgroundColor: 'transparent',
   },
   primary: {
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 20,
   },
-  secondaryText: { color: colors.ink, fontSize: 16, fontWeight: '500' },
+  secondaryText: { color: colors.ink, fontSize: 17, fontWeight: '500' },
   textButton: { fontSize: 15, fontWeight: '500' },
   avatarBorder: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   badge: {
@@ -224,6 +224,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 5,
   },
-  badgeText: { fontSize: 14, fontWeight: '500' },
+  badgeText: { fontSize: 15, fontWeight: '500' },
   empty: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24 },
 });

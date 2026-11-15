@@ -33,7 +33,7 @@ export default function ManageFriends() {
                   <View style={styles.row}>
                     <Avatar name={r.profile.displayName} url={r.profile.avatarUrl} size={40} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[type.body, { fontSize: 16 }]}>{r.profile.displayName}</Text>
+                      <Text style={[type.body, { fontSize: 17 }]}>{r.profile.displayName}</Text>
                       {r.profile.username ? <Text style={type.small}>@{r.profile.username}</Text> : null}
                     </View>
                     <TextButton title="Decline" color={colors.ink2} onPress={() => respond.mutate({ id: r.id, accept: false })} />
@@ -63,7 +63,7 @@ export default function ManageFriends() {
                   {i > 0 ? <Hairline /> : null}
                   <View style={styles.row}>
                     <Avatar name={r.profile.displayName} url={r.profile.avatarUrl} size={36} />
-                    <Text style={[type.body, { flex: 1, fontSize: 16 }]}>{r.profile.displayName}</Text>
+                    <Text style={[type.body, { flex: 1, fontSize: 17 }]}>{r.profile.displayName}</Text>
                     <Text style={type.small}>Waiting</Text>
                   </View>
                 </View>
@@ -86,7 +86,7 @@ export default function ManageFriends() {
                 >
                   <Avatar name={f.displayName} url={f.avatarUrl} size={40} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[type.body, { fontSize: 16 }]}>{f.displayName}</Text>
+                    <Text style={[type.body, { fontSize: 17 }]}>{f.displayName}</Text>
                     {f.username ? <Text style={type.small}>@{f.username}</Text> : null}
                   </View>
                   <ChevronRight size={18} color={colors.ink3} strokeWidth={iconStroke} />

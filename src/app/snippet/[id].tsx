@@ -83,7 +83,7 @@ export default function SnippetDetail() {
               {formatDay(s.happenedOn)}
               {kindLabel(s.kind) ? ` · ${kindLabel(s.kind)}` : ''}
             </Text>
-            {s.title ? <Text style={[type.prompt, { fontSize: 22, marginTop: 4 }]}>{s.title}</Text> : null}
+            {s.title ? <Text style={[type.heading, { marginTop: 4 }]}>{s.title}</Text> : null}
             {s.reflection ? <Text style={[type.reflection, { marginTop: 10 }]}>{s.reflection}</Text> : null}
 
             {isMine ? (
@@ -111,7 +111,7 @@ export default function SnippetDetail() {
                 </View>
               </>
             ) : (
-              <Text style={[type.small, { marginTop: 18, color: colors.ink3 }]}>
+              <Text style={[type.small, { marginTop: 18, color: colors.ink2 }]}>
                 {s.visibility === 'private'
                   ? 'Just for you. Only you will ever see this.'
                   : 'Friends will see this once you keep your week on Sunday.'}

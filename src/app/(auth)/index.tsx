@@ -23,7 +23,7 @@ export default function Intro() {
       art: (
         <View style={{ alignItems: 'center', gap: 14 }}>
           <Sparkles size={44} color={colors.accent} strokeWidth={1.25} />
-          <Text style={[type.title, { fontSize: 40, letterSpacing: -0.6 }]}>Snippets</Text>
+          <Text style={[type.title, { fontSize: 38, letterSpacing: -0.6 }]}>Snippets</Text>
         </View>
       ),
       title: 'A few moments from your week.',
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   top: { height: 44, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: gutter },
   slide: { paddingHorizontal: gutter + 12, justifyContent: 'center' },
   art: { height: 220, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
-  title: { fontSize: 30, lineHeight: 36 },
+  title: { fontSize: 28, lineHeight: 36 },
   body: { fontSize: 17, lineHeight: 25, color: colors.ink2, marginTop: 12 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 7, marginBottom: 22 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.hairlineStrong },
@@ -165,5 +165,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairlineStrong,
   },
   dayChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  dayChipText: { fontSize: 14, fontWeight: '500', color: colors.ink2 },
+  dayChipText: { fontSize: 15, fontWeight: '500', color: colors.ink2 },
 });

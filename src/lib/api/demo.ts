@@ -2,7 +2,7 @@
 // Mirrors the server rules in supabase/migrations so the whole app can be exercised offline.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  addDays, currentWeekStart, dayIndex, isSunday, monthKey, now, today, weekStartOf, type ISODate,
+  addDays, currentWeekStart, dayIndex, isSunday, keepableWeekStart, monthKey, now, today, weekStartOf, type ISODate,
 } from '../week';
 import {
   isMomentKind,
@@ -521,8 +521,9 @@ export class DemoApi implements Api {
 
   async publishWeek(weekStart: ISODate, line?: string) {
     const db = await this.load();
-    if (weekStart !== currentWeekStart()) throw new Error('Only this week can be kept');
-    if (!isSunday()) throw new Error('You can keep your week on Sunday');
+    if (weekStart !== keepableWeekStart()) {
+      throw new Error(weekStart === currentWeekStart() ? 'You can keep your week on Sunday' : 'That week can no longer be kept');
+    }
     const w = this.weekRow(ME, weekStart);
     if (!w || !db.snippets.some((s) => s.userId === ME && s.weekStart === weekStart)) {
       throw new Error('Add at least one moment first');

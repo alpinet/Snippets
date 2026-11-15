@@ -1,52 +1,27 @@
 import { router, useFocusEffect } from 'expo-router';
 import { Lock, UserPlus } from 'lucide-react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Chapters } from '../../components/friends/Chapters';
-import { NudgeRow, type FriendsLayoutProps } from '../../components/friends/common';
-import { Highlights } from '../../components/friends/Highlights';
+import { useCallback } from 'react';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { NudgeRow } from '../../components/friends/common';
 import { SharedWeek } from '../../components/friends/SharedWeek';
 import {
   Avatar, Card, EmptyState, ErrorNote, Hairline, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
 import { track } from '../../lib/analytics';
 import { useFriendsWeek, useMe, useMyWeek, useRequests } from '../../lib/queries';
-import { formatWeekRange, isSunday, socialWeekStart } from '../../lib/week';
+import { formatWeekRange, isSunday, keepableWeekStart, socialWeekStart } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
-
-// Three ways to read the week; the choice is remembered on this device.
-const LAYOUTS = [
-  { key: 'timeline', label: 'Our week' },
-  { key: 'chapters', label: 'Chapters' },
-  { key: 'highlights', label: 'Highlights' },
-] as const;
-const LAYOUT_KEY = 'friends-layout';
-type LayoutKey = (typeof LAYOUTS)[number]['key'];
 
 export default function Friends() {
   const wk = socialWeekStart();
   const sunday = isSunday();
+  // Sunday, or the Monday/Tuesday grace window for the week just ended.
+  const canKeep = keepableWeekStart() === wk;
   const me = useMe();
   const week = useFriendsWeek(wk);
   const mine = useMyWeek(wk);
   const requests = useRequests();
   const incoming = requests.data?.filter((r) => r.direction === 'incoming').length ?? 0;
-  const [layout, setLayoutState] = useState<LayoutKey>('timeline');
-  useEffect(() => {
-    AsyncStorage.getItem(LAYOUT_KEY)
-      .then((v) => {
-        if (LAYOUTS.some((l) => l.key === v)) setLayoutState(v as LayoutKey);
-      })
-      .catch(() => {});
-  }, []);
-  const setLayout = (v: LayoutKey) => {
-    setLayoutState(v);
-    AsyncStorage.setItem(LAYOUT_KEY, v).catch(() => {});
-  };
-  const scroller = useRef<ScrollView>(null);
-  const insets = useSafeAreaInsets();
 
   const all = week.data ?? [];
   const notPosted = all.filter((f) => !f.posted);
@@ -65,7 +40,6 @@ export default function Friends() {
 
   return (
     <Screen
-      ref={scroller}
       refreshControl={<RefreshControl refreshing={week.isRefetching} onRefresh={refresh} tintColor={colors.ink3} />}
     >
       <ScreenHeader
@@ -97,24 +71,7 @@ export default function Friends() {
       ) : (
         <>
           {open.length ? (
-            <>
-              <View style={styles.switcher}>
-                {LAYOUTS.map((l) => (
-                  <Pressable
-                    key={l.key}
-                    onPress={() => setLayout(l.key)}
-                    style={[styles.switch, layout === l.key && styles.switchOn]}
-                  >
-                    <Text style={[styles.switchText, layout === l.key && { color: colors.ink }]}>{l.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <FriendsLayout
-                kind={layout}
-                props={{ weekStart: wk, open, notPosted, sunday, meId: me.data?.id ?? '' }}
-                onJump={(y) => scroller.current?.scrollTo({ y: Math.max(0, y - insets.top - 4), animated: true })}
-              />
-            </>
+            <SharedWeek weekStart={wk} open={open} notPosted={notPosted} sunday={sunday} meId={me.data?.id ?? ''} />
           ) : (
             <>
               {sunday && notPosted.length ? (
@@ -140,14 +97,16 @@ export default function Friends() {
                     </View>
                   ))}
                   <Hairline style={{ marginVertical: 12 }} />
-                  {sunday ? (
+                  {canKeep ? (
                     <View style={styles.lockedFooter}>
-                      <Text style={[type.secondary, { flex: 1 }]}>Keep your week to see what they shared.</Text>
+                      <Text style={[type.secondary, { flex: 1 }]}>
+                        {sunday ? 'Keep your week to see what they shared.' : 'Keep last week by Tuesday to see what they shared.'}
+                      </Text>
                       <TextButton title="Your week" onPress={() => router.navigate('/')} />
                     </View>
                   ) : (
                     <Text style={type.secondary}>
-                      You didn’t keep that week on its Sunday, so theirs stay tucked away. Sunday’s a fresh start.
+                      That week wasn’t kept, so what they shared stays with them. This Sunday is a fresh start.
                     </Text>
                   )}
                 </Card>
@@ -167,17 +126,6 @@ export default function Friends() {
   );
 }
 
-function FriendsLayout({ kind, props, onJump }: { kind: LayoutKey; props: FriendsLayoutProps; onJump: (y: number) => void }) {
-  switch (kind) {
-    case 'timeline':
-      return <SharedWeek {...props} />;
-    case 'chapters':
-      return <Chapters {...props} onJump={onJump} />;
-    case 'highlights':
-      return <Highlights {...props} />;
-  }
-}
-
 const styles = StyleSheet.create({
   headerIcon: { paddingTop: 6, paddingLeft: 12 },
   dot: {
@@ -194,8 +142,4 @@ const styles = StyleSheet.create({
   listCard: { padding: 18, marginBottom: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
   lockedFooter: { flexDirection: 'row', alignItems: 'center' },
-  switcher: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 12, padding: 3, marginBottom: 20 },
-  switch: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 9 },
-  switchOn: { backgroundColor: colors.card },
-  switchText: { fontSize: 13, fontWeight: '500', color: colors.ink2 },
 });

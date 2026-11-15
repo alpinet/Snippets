@@ -66,7 +66,7 @@ export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s w
     <View style={styles.closing}>
       <View style={styles.closingRule}>
         <View style={styles.rule} />
-        <Text style={[type.small, { color: colors.ink3 }]}>{text}</Text>
+        <Text style={[type.small, { color: colors.ink2 }]}>{text}</Text>
         <View style={styles.rule} />
       </View>
       {notPosted.length ? (
@@ -78,7 +78,7 @@ export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s w
             ))}
           </View>
         ) : (
-          <Text style={[type.small, { textAlign: 'center', marginTop: 8, color: colors.ink3 }]}>
+          <Text style={[type.small, { textAlign: 'center', marginTop: 8, color: colors.ink2 }]}>
             {listNames(notPosted.map((f) => f.friend.displayName))} didn’t keep that week.
           </Text>
         )

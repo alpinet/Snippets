@@ -5,17 +5,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BackBar } from '../../components/BackBar';
 import { SnippetCard } from '../../components/social';
 import { Card, ErrorNote, Loading, PrimaryButton, Screen } from '../../components/ui';
-import { api } from '../../lib/api';
 import { openEditor, openRecap } from '../../lib/nav';
-import { invalidateSnippets, useMe, useMyWeek } from '../../lib/queries';
-import { addDays, currentWeekStart, formatWeekRange } from '../../lib/week';
+import { invalidateSnippets, keepPastWeek, useMe, useMyWeek } from '../../lib/queries';
+import { addDays, currentWeekStart, formatWeekRange, keepableWeekStart } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
 
 export default function MyWeek() {
   const { weekStart } = useLocalSearchParams<{ weekStart: string }>();
   const week = useMyWeek(weekStart);
   const me = useMe();
-  const backfill = useMutation({ mutationFn: () => api.backfillWeek(weekStart), onSuccess: invalidateSnippets });
+  const backfill = useMutation({ mutationFn: () => keepPastWeek(weekStart), onSuccess: invalidateSnippets });
 
   const w = week.data;
   const n = w?.snippets.length ?? 0;
@@ -23,7 +22,7 @@ export default function MyWeek() {
   const status =
     w?.status === 'published' ? 'Kept on Sunday'
       : w?.status === 'backfilled' ? 'Kept in your Lookback'
-        : n ? 'Not saved yet — only you can see this' : 'Nothing saved for this week yet';
+        : n ? 'Not kept yet. Only you can see this.' : 'Nothing from this week yet';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -73,8 +72,10 @@ export default function MyWeek() {
                   loading={backfill.isPending}
                   style={{ marginTop: 24 }}
                 />
-                <Text style={[type.small, { textAlign: 'center', marginTop: 10, color: colors.ink3 }]}>
-                  Friends who shared this week will see it. Backfilling doesn’t open their past weeks.
+                <Text style={[type.small, { textAlign: 'center', marginTop: 10, color: colors.ink2 }]}>
+                  {weekStart === keepableWeekStart()
+                    ? 'Still in time: keeping it now also opens what friends shared that week.'
+                    : 'It goes into your Lookback. Friends see only the moments you marked to share.'}
                 </Text>
               </>
             ) : null}
@@ -87,5 +88,5 @@ export default function MyWeek() {
 
 const styles = StyleSheet.create({
   add: { height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  addText: { color: colors.accent, fontSize: 16, fontWeight: '500' },
+  addText: { color: colors.accent, fontSize: 17, fontWeight: '500' },
 });

@@ -38,7 +38,7 @@ export default function FriendHistory() {
         {friend ? (
           <View style={styles.head}>
             <Avatar name={friend.displayName} url={friend.avatarUrl} size={72} />
-            <Text style={[type.title, { fontSize: 24, marginTop: 12 }]}>{friend.displayName}</Text>
+            <Text style={[type.title, { fontSize: 20, marginTop: 12 }]}>{friend.displayName}</Text>
             {friend.username ? <Text style={type.small}>@{friend.username}</Text> : null}
           </View>
         ) : null}

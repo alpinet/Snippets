@@ -73,7 +73,7 @@ export default function Profile() {
       <Card style={styles.profileCard} onPress={() => router.push('/settings/profile')}>
         <Avatar name={p?.displayName ?? ''} url={p?.avatarUrl} size={60} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.prompt, { fontSize: 19 }]}>{p?.displayName}</Text>
+          <Text style={type.heading}>{p?.displayName}</Text>
           <Text style={type.small}>Edit name, username and photo</Text>
         </View>
         <ChevronRight size={20} color={colors.ink3} strokeWidth={iconStroke} />
@@ -135,7 +135,7 @@ export default function Profile() {
       <View style={styles.footer}>
         <TextButton title="Sign out" color={colors.ink} onPress={() => api.signOut()} />
         <TextButton title={del.isPending ? 'Deleting…' : 'Delete account'} color={colors.danger} onPress={confirmDelete} disabled={del.isPending} />
-        <Text style={[type.small, { color: colors.ink3 }]}>A few moments from your week.</Text>
+        <Text style={[type.small, { color: colors.ink2 }]}>A few moments from your week.</Text>
       </View>
     </Screen>
   );
@@ -144,7 +144,7 @@ export default function Profile() {
 function Item({ label, value, onPress }: { label: string; value?: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}>
-      <Text style={[type.body, { flex: 1, fontSize: 16 }]}>{label}</Text>
+      <Text style={[type.body, { flex: 1, fontSize: 17 }]}>{label}</Text>
       {value ? <Text style={type.secondary}>{value}</Text> : null}
       <ChevronRight size={18} color={colors.ink3} strokeWidth={iconStroke} />
     </Pressable>
@@ -155,7 +155,7 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint?: string
   return (
     <View style={styles.item}>
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { fontSize: 16 }]}>{label}</Text>
+        <Text style={[type.body, { fontSize: 17 }]}>{label}</Text>
         {hint ? <Text style={[type.small, { marginTop: 2 }]}>{hint}</Text> : null}
       </View>
       <Switch

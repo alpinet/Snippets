@@ -22,7 +22,7 @@ export default function Backfill() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BackBar title="Backfill a week" />
+      <BackBar title="Add a past week" />
       <Screen contentStyle={{ paddingTop: 8 }}>
         <Text style={[type.secondary, { marginBottom: 20 }]}>
           Missed a week? Add a few moments from it to your archive, using photos from then.
@@ -44,9 +44,9 @@ export default function Backfill() {
                         style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
                         onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: w } })}
                       >
-                        <Text style={[type.body, { flex: 1, fontSize: 16 }]}>{formatWeekRange(w)}</Text>
+                        <Text style={[type.body, { flex: 1, fontSize: 17 }]}>{formatWeekRange(w)}</Text>
                         <Text style={[type.small, n === 0 && { color: colors.accent }]}>
-                          {n === 0 ? 'Backfill' : `${n} ${n === 1 ? 'moment' : 'moments'}`}
+                          {n === 0 ? 'Add moments' : `${n} ${n === 1 ? 'moment' : 'moments'}`}
                         </Text>
                         <ChevronRight size={18} color={colors.ink3} strokeWidth={iconStroke} />
                       </Pressable>

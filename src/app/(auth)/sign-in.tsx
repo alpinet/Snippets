@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
     borderColor: colors.hairlineStrong,
     paddingHorizontal: 14,
     height: 50,
-    fontSize: 16,
+    fontSize: 17,
     color: colors.ink,
   },
-  legal: { textAlign: 'center', marginTop: 24, color: colors.ink3, lineHeight: 18 },
+  legal: { textAlign: 'center', marginTop: 24, color: colors.ink2, lineHeight: 18 },
 });

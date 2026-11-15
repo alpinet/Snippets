@@ -3,19 +3,19 @@ import { useMutation } from '@tanstack/react-query';
 import { Archive, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { api } from '../lib/api';
 import { shareInvite } from '../lib/invite';
 import { openEditor } from '../lib/nav';
-import { invalidateSnippets, useArchive, useFriends, useMyWeek, useSettings } from '../lib/queries';
-import { addDays, formatWeekRange, type ISODate } from '../lib/week';
+import { invalidateSnippets, keepPastWeek, useArchive, useFriends, useMyWeek, useSettings } from '../lib/queries';
+import { addDays, formatWeekRange, keepableWeekStart, type ISODate } from '../lib/week';
 import { cardStyle, colors, iconStroke, type } from '../theme';
+import { KeepWeekSheet } from './KeepWeekSheet';
 import { TextButton } from './ui';
 
 const DISMISSED_KEY = 'dismissed-last-week';
 
 /**
- * Last week ended with private drafts that were never shared: offer to keep them in the archive
- * (one tap), instead of leaving them as "not saved yet".
+ * Last week ended without being kept. Through Tuesday it can still be kept properly (the same
+ * sheet as Sunday); after that, one tap puts its moments into your Lookback.
  */
 export function LastWeekCard({ weekStart }: { weekStart: ISODate }) {
   const lastWeek = addDays(weekStart, -7);
@@ -26,7 +26,13 @@ export function LastWeekCard({ weekStart }: { weekStart: ISODate }) {
     AsyncStorage.getItem(DISMISSED_KEY).then(setDismissed).catch(() => {});
   }, []);
 
-  const keep = useMutation({ mutationFn: () => api.backfillWeek(lastWeek), onSuccess: invalidateSnippets });
+  const [sheet, setSheet] = useState(false);
+  const inGrace = keepableWeekStart() === lastWeek;
+  const keep = useMutation({
+    mutationFn: (line?: string) => keepPastWeek(lastWeek, line),
+    onSuccess: invalidateSnippets,
+    onSettled: () => setSheet(false),
+  });
 
   const n = week.data?.snippets.length ?? 0;
   if (week.data?.status !== 'draft' || n === 0 || dismissed === lastWeek || keep.isSuccess) return null;
@@ -41,18 +47,32 @@ export function LastWeekCard({ weekStart }: { weekStart: ISODate }) {
       <Archive size={20} color={colors.accent} strokeWidth={iconStroke} />
       <View style={{ flex: 1 }}>
         <Text style={[type.body, { fontWeight: '500' }]}>
-          Last week isn’t kept yet.
+          {inGrace ? 'Last week is still open.' : 'Last week isn’t kept yet.'}
         </Text>
         <Text style={[type.small, { marginTop: 2 }]}>
-          Keep {n === 1 ? 'its moment' : `its ${n} moments`} in your Lookback for {formatWeekRange(lastWeek)}?
+          {inGrace
+            ? `You have until Tuesday to look back on ${formatWeekRange(lastWeek)} and keep it.`
+            : `Keep ${n === 1 ? 'its moment' : `its ${n} moments`} in your Lookback for ${formatWeekRange(lastWeek)}?`}
         </Text>
         <View style={{ flexDirection: 'row', marginTop: 8 }}>
-          <TextButton title={keep.isPending ? 'Keeping…' : 'Keep it'} onPress={() => keep.mutate()} disabled={keep.isPending} />
+          <TextButton
+            title={keep.isPending ? 'Keeping…' : inGrace ? 'Keep last week' : 'Keep it'}
+            onPress={() => (inGrace ? setSheet(true) : keep.mutate(undefined))}
+            disabled={keep.isPending}
+          />
         </View>
       </View>
       <Pressable onPress={dismiss} hitSlop={10} accessibilityLabel="Dismiss">
         <X size={18} color={colors.ink3} strokeWidth={iconStroke} />
       </Pressable>
+      <KeepWeekSheet
+        visible={sheet}
+        count={n}
+        sharedCount={week.data?.snippets.filter((s) => s.visibility === 'friends').length ?? 0}
+        loading={keep.isPending}
+        onKeep={(line) => keep.mutate(line)}
+        onClose={() => setSheet(false)}
+      />
     </View>
   );
 }

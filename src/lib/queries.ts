@@ -2,7 +2,7 @@ import { MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQuery
 import { Alert } from 'react-native';
 import { api, type ReactionKind } from './api';
 import { reportError } from './monitoring';
-import type { ISODate } from './week';
+import { keepableWeekStart, type ISODate } from './week';
 
 export const queryClient = new QueryClient({
   // Every failed load or save is reported (with the query key, never the payload).
@@ -92,6 +92,13 @@ export function usePickMonth() {
     onSuccess: invalidateSnippets,
   });
 }
+
+/**
+ * Keep a past week. Inside the grace window (last week, through Tuesday) that's the real Sunday
+ * keep, which opens friends' shared moments; any older week just goes into your Lookback.
+ */
+export const keepPastWeek = (weekStart: ISODate, line?: string) =>
+  weekStart === keepableWeekStart() ? api.publishWeek(weekStart, line) : api.backfillWeek(weekStart);
 
 export function useNudge() {
   const qc = useQueryClient();

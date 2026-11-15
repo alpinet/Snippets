@@ -139,9 +139,9 @@ export function SnippetCard({ snippet, meId, width, commentLimit = 2, social = t
         {kindLabel(snippet.kind) ? ` · ${kindLabel(snippet.kind)}` : ''}
       </Text>
       <Pressable onPress={open}>
-        {snippet.title ? <Text style={[type.cardTitle, { fontSize: 19, marginTop: 4 }]}>{snippet.title}</Text> : null}
+        {snippet.title ? <Text style={[type.heading, { marginTop: 4 }]}>{snippet.title}</Text> : null}
         {snippet.reflection ? (
-          <Text style={[type.reflection, { fontSize: 16, lineHeight: 23, marginTop: 4, color: '#6E655E' }]} numberOfLines={4}>
+          <Text style={[type.quote, { marginTop: 4, color: colors.ink2 }]} numberOfLines={4}>
             {snippet.reflection}
           </Text>
         ) : null}
@@ -177,9 +177,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   reactSelected: { backgroundColor: colors.accentSoft },
-  emoji: { fontSize: 21 },
+  emoji: { fontSize: 20 },
   receivedEmoji: { fontSize: 17 },
-  reactCount: { fontSize: 12, color: colors.ink3 },
+  reactCount: { fontSize: 12, color: colors.ink2 },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',

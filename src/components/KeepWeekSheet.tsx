@@ -42,7 +42,7 @@ export function KeepWeekSheet({ visible, count, sharedCount, loading, onKeep, on
             returnKeyType="done"
             onSubmitEditing={() => onKeep(line)}
           />
-          <Text style={[type.small, { marginTop: 6, color: colors.ink3 }]}>Only you will see this, on your Lookback.</Text>
+          <Text style={[type.small, { marginTop: 6, color: colors.ink2 }]}>Only you will see this, on your Lookback.</Text>
 
           <PrimaryButton title="Keep my week" onPress={() => onKeep(line)} loading={loading} style={{ marginTop: 22 }} />
           <View style={{ alignItems: 'center', marginTop: 14 }}>

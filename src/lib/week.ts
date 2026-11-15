@@ -50,6 +50,16 @@ export function isSunday(s: ISODate = today()): boolean {
   return dayIndex(s) === 6;
 }
 
+/**
+ * The week you can still keep: this week on Sunday, or last week through Tuesday (a grace window,
+ * so a missed Sunday doesn't lose the week). null from Wednesday to Saturday.
+ */
+export function keepableWeekStart(): ISODate | null {
+  const i = dayIndex(today());
+  if (i === 6) return currentWeekStart();
+  return i <= 1 ? addDays(currentWeekStart(), -7) : null;
+}
+
 /** The week whose social exchange is current: this week on Sunday, otherwise last week. */
 export function socialWeekStart(): ISODate {
   return isSunday() ? currentWeekStart() : addDays(currentWeekStart(), -7);

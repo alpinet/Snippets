@@ -88,7 +88,7 @@ export default function Home() {
         />
       ) : null}
       {!sunday && !published ? (
-        <Text style={[type.small, styles.footnote]}>Your moments are yours. On Sunday, look back and keep your week.</Text>
+        <Text style={[type.small, styles.footnote]}>Your moments are yours. Look back and keep your week on Sunday, or by Tuesday.</Text>
       ) : null}
       <KeepWeekSheet
         visible={keeping}
@@ -109,7 +109,7 @@ function PromptCard({ count, sunday, published, line }: {
   let sub: string;
   if (published) {
     title = 'Your week is kept.';
-    sub = 'Friends’ shared moments are open now';
+    sub = 'See it in your Lookback';
   } else if (sunday) {
     title = 'Looking back, what mattered this week?';
     sub = count === 0
@@ -121,12 +121,12 @@ function PromptCard({ count, sunday, published, line }: {
   }
   const Icon = published ? Check : Sparkles;
   return (
-    <Card onPress={published ? () => router.navigate('/friends') : undefined} style={styles.prompt}>
+    <Card onPress={published ? () => router.navigate('/lookback') : undefined} style={styles.prompt}>
       <Icon size={26} color={colors.accent} strokeWidth={1.5} />
       <View style={{ flex: 1 }}>
         <Text style={type.prompt}>{title}</Text>
         {published && line ? (
-          <Text style={[type.reflection, { fontSize: 16, lineHeight: 22, marginTop: 4 }]}>“{line}”</Text>
+          <Text style={[type.quote, { marginTop: 4 }]}>“{line}”</Text>
         ) : null}
         <Text style={[type.secondary, { marginTop: 2 }, published && { color: colors.accent }]}>
           {sub}
@@ -195,7 +195,7 @@ function MomentCard({ snippet, onPress }: { snippet: Snippet; onPress: () => voi
       <View style={{ flex: 1, paddingRight: 12 }}>
         <Text style={type.cardTitle} numberOfLines={2}>{snippet.title || 'Untitled moment'}</Text>
         {snippet.reflection ? (
-          <Text style={[type.reflection, { fontSize: 15, lineHeight: 21, color: colors.ink2, marginTop: 3 }]} numberOfLines={1}>
+          <Text style={[type.preview, { marginTop: 3 }]} numberOfLines={1}>
             {snippet.reflection}
           </Text>
         ) : null}
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   dayRow: { flexDirection: 'row', alignItems: 'stretch', marginBottom: 12, minHeight: 34 },
   labelCol: { width: LABEL_W, marginRight: 12, alignItems: 'center', justifyContent: 'center' },
   dayLabel: {
-    fontSize: 16,
+    fontSize: 17,
     color: colors.ink2,
     backgroundColor: colors.bg,
     paddingVertical: 4,
@@ -238,13 +238,13 @@ const styles = StyleSheet.create({
   moment: { flexDirection: 'row', alignItems: 'center', padding: 14, paddingLeft: 16 },
   thumb: { width: 64, height: 64 },
   audience: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
-  audienceText: { fontSize: 12, color: colors.ink3 },
+  audienceText: { fontSize: 12, color: colors.ink2 },
   addSlot: { height: 58, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
   todayPill: { backgroundColor: colors.accentSoft, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 },
-  todayPillText: { color: colors.accent, fontSize: 14, fontWeight: '500' },
+  todayPillText: { color: colors.accent, fontSize: 15, fontWeight: '500' },
   addInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginRight: 40 },
-  addText: { color: colors.accent, fontSize: 16, fontWeight: '500' },
+  addText: { color: colors.accent, fontSize: 17, fontWeight: '500' },
   emptyDay: { flex: 1, justifyContent: 'center' },
   dash: { width: 14, height: 1, backgroundColor: colors.hairlineStrong },
-  footnote: { textAlign: 'center', marginTop: 18, color: colors.ink3 },
+  footnote: { textAlign: 'center', marginTop: 18, color: colors.ink2 },
 });

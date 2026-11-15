@@ -95,7 +95,7 @@ export default function Recap() {
             <Text style={styles.footer}>Kept with Snippets — a few moments at a time</Text>
           </View>
 
-          <Text style={[type.small, { textAlign: 'center', marginTop: 16, color: colors.ink3 }]}>
+          <Text style={[type.small, { textAlign: 'center', marginTop: 16, color: colors.ink2 }]}>
             Only titles and cover photos are included — never reflections or comments.
           </Text>
           <PrimaryButton
@@ -119,11 +119,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairlineStrong,
   },
-  brand: { fontSize: 14, fontWeight: '600', color: colors.accent, letterSpacing: 0.3 },
-  title: { ...type.title, fontSize: 26, marginTop: 10 },
+  brand: { fontSize: 15, fontWeight: '600', color: colors.accent, letterSpacing: 0.3 },
+  title: { ...type.title, fontSize: 28, marginTop: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 20 },
   photo: { borderWidth: 4, borderColor: colors.card },
   line: { fontSize: 15, color: colors.ink },
   lineDay: { fontSize: 13, color: colors.accent, fontWeight: '600' },
-  footer: { fontSize: 12, color: colors.ink3, marginTop: 22 },
+  footer: { fontSize: 12, color: colors.ink2, marginTop: 22 },
 });
