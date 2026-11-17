@@ -34,6 +34,8 @@ type DB = {
   notes: DNote[];
   weekLines: { userId: string; weekStart: ISODate; line: string }[];
   monthPicks: { userId: string; month: string; snippetId: string }[];
+  /** Set once the sample moments have been given kinds (demo data created before kinds existed had none). */
+  kindsSeeded?: boolean;
   blocks?: string[];
   events?: { name: AnalyticsEvent; props: Record<string, unknown>; at: string }[];
   reports?: (ReportTarget & { reason: string })[];
@@ -78,6 +80,8 @@ const MOMENTS: [string, string][] = [
 ];
 let momentCursor = 0;
 
+const SEED_KINDS: (MomentKind | null)[] = ['small_joy', 'first_time', null, 'people', 'proud_of', 'small_joy', 'hard_but_worth_it', null];
+
 function seed(): DB {
   photoCursor = 0;
   momentCursor = 0;
@@ -121,7 +125,8 @@ function seed(): DB {
       const s: DSnippet = {
         id: uid(), userId, weekStart, happenedOn: addDays(weekStart, d), title, reflection,
         visibility: privateAt.includes(i) ? 'private' : 'friends',
-        kind: null,
+        // Your own demo moments carry a kind most of the time, so Lookback's threads have something to gather.
+        kind: userId === ME ? SEED_KINDS[momentCursor % SEED_KINDS.length] : null,
         createdAt: `${addDays(weekStart, d)}T12:00:00Z`,
         media: Array.from({ length: photos[i % photos.length] }, photo),
       };
@@ -227,6 +232,11 @@ export class DemoApi implements Api {
     for (const x of this.db.snippets) {
       x.visibility ??= 'friends';
       x.kind ??= null;
+    }
+    if (!this.db.kindsSeeded) {
+      const mine = this.db.snippets.filter((x) => x.userId === ME);
+      if (!mine.some((x) => x.kind)) mine.forEach((x, i) => { x.kind = SEED_KINDS[i % SEED_KINDS.length]; });
+      this.db.kindsSeeded = true;
     }
     this.db.notes ??= [];
     this.db.weekLines ??= [];

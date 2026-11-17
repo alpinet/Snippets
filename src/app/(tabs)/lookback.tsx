@@ -101,6 +101,15 @@ export default function Lookback() {
       ) : (
         <>
           {toPick ? <MonthPickCard month={toPick.month} snippets={toPick.snippets} /> : null}
+          <Text style={[type.label, { marginBottom: 10 }]}>Threads this year</Text>
+          {threads.length ? (
+            <Threads threads={threads} />
+          ) : (
+            <Text style={type.secondary}>
+              Mark a moment as a first time, a small joy or one of your people, and they’ll gather here.
+            </Text>
+          )}
+          <View style={{ height: 22 }} />
           <Segmented value={view} onChange={setView} />
           {view === 'calendar' ? (
             <CalendarView snippets={all} />
@@ -112,12 +121,6 @@ export default function Lookback() {
             ))}
           </View>
           )}
-          {threads.length ? (
-            <>
-              <Text style={[type.label, { marginTop: 28, marginBottom: 10 }]}>Threads this year</Text>
-              <Threads threads={threads} />
-            </>
-          ) : null}
           <View style={{ alignItems: 'center', marginTop: 18 }}>
             <TextButton title="Add a past week" onPress={() => router.push('/backfill')} />
           </View>
