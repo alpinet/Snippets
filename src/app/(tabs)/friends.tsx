@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
-import { Lock, UserPlus } from 'lucide-react-native';
-import { useCallback } from 'react';
+import { ChevronLeft, ChevronRight, Lock, UserPlus } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { NudgeRow } from '../../components/friends/common';
 import { SharedWeek } from '../../components/friends/SharedWeek';
@@ -8,13 +8,26 @@ import {
   Avatar, Card, EmptyState, ErrorNote, Hairline, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
 import { track } from '../../lib/analytics';
-import { useFriendsWeek, useMe, useMyWeek, useRequests } from '../../lib/queries';
+import { useArchive, useFriendsWeek, useMe, useMyWeek, useRequests } from '../../lib/queries';
 import { formatWeekRange, isSunday, keepableWeekStart, socialWeekStart } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
 
 export default function Friends() {
-  const wk = socialWeekStart();
-  const sunday = isSunday();
+  const current = socialWeekStart();
+  const archive = useArchive();
+  // Weeks you can page through: the current exchange, then every earlier week you kept
+  // (keeping a week is what opens what friends shared in it).
+  const weeks = useMemo(() => {
+    const kept = (archive.data ?? [])
+      .filter((w) => w.status === 'published' && w.weekStart < current)
+      .map((w) => w.weekStart)
+      .sort((a, b) => b.localeCompare(a));
+    return [current, ...kept];
+  }, [archive.data, current]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const idx = Math.max(0, picked ? weeks.indexOf(picked) : 0);
+  const wk = weeks[idx];
+  const sunday = isSunday() && wk === current;
   // Sunday, or the Monday/Tuesday grace window for the week just ended.
   const canKeep = keepableWeekStart() === wk;
   const me = useMe();
@@ -44,7 +57,6 @@ export default function Friends() {
     >
       <ScreenHeader
         title="Friends"
-        subline={`Week of ${formatWeekRange(wk)}`}
         right={
           <Pressable
             onPress={() => router.push('/friends/manage')}
@@ -57,6 +69,30 @@ export default function Friends() {
           </Pressable>
         }
       />
+
+      <View style={styles.weekNav}>
+        <Pressable
+          onPress={() => setPicked(weeks[idx + 1])}
+          disabled={idx >= weeks.length - 1}
+          hitSlop={12}
+          accessibilityLabel="Earlier week"
+          style={idx >= weeks.length - 1 && styles.navOff}
+        >
+          <ChevronLeft size={22} color={colors.ink} strokeWidth={iconStroke} />
+        </Pressable>
+        <Text style={[type.subline, styles.weekLabel]}>
+          {idx === 0 ? `${isSunday() ? 'This week' : 'Last week'} · ` : 'Week of '}{formatWeekRange(wk)}
+        </Text>
+        <Pressable
+          onPress={() => setPicked(idx <= 1 ? null : weeks[idx - 1])}
+          disabled={idx === 0}
+          hitSlop={12}
+          accessibilityLabel="Later week"
+          style={idx === 0 && styles.navOff}
+        >
+          <ChevronRight size={22} color={colors.ink} strokeWidth={iconStroke} />
+        </Pressable>
+      </View>
 
       {week.isLoading || mine.isLoading ? (
         <Loading />
@@ -118,6 +154,12 @@ export default function Friends() {
                   body={sunday ? 'Moments show up here as friends keep their weeks today.' : 'Nobody shared anything that week. Sunday’s a fresh start.'}
                 />
               ) : null}
+
+              {idx < weeks.length - 1 ? (
+                <View style={{ alignItems: 'center', marginTop: 4 }}>
+                  <TextButton title="See an earlier week" onPress={() => setPicked(weeks[idx + 1])} />
+                </View>
+              ) : null}
             </>
           )}
         </>
@@ -139,6 +181,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.bg,
   },
+  weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
+  weekLabel: { flex: 1, textAlign: 'center' },
+  navOff: { opacity: 0.25 },
   listCard: { padding: 18, marginBottom: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
   lockedFooter: { flexDirection: 'row', alignItems: 'center' },
