@@ -1,16 +1,16 @@
 import { router, useFocusEffect } from 'expo-router';
 import { ChevronLeft, ChevronRight, Lock, UserPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { NudgeRow } from '../../components/friends/common';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { NudgeRow, openFriend } from '../../components/friends/common';
 import { SharedWeek } from '../../components/friends/SharedWeek';
 import {
   Avatar, Card, EmptyState, ErrorNote, Hairline, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
 import { track } from '../../lib/analytics';
-import { useArchive, useFriendsWeek, useMe, useMyWeek, useRequests } from '../../lib/queries';
+import { useArchive, useFriends, useFriendsWeek, useMe, useMyWeek, useRequests } from '../../lib/queries';
 import { formatWeekRange, isSunday, keepableWeekStart, socialWeekStart } from '../../lib/week';
-import { colors, iconStroke, type } from '../../theme';
+import { colors, gutter, iconStroke, type } from '../../theme';
 
 export default function Friends() {
   const current = socialWeekStart();
@@ -34,6 +34,7 @@ export default function Friends() {
   const week = useFriendsWeek(wk);
   const mine = useMyWeek(wk);
   const requests = useRequests();
+  const friendList = useFriends();
   const incoming = requests.data?.filter((r) => r.direction === 'incoming').length ?? 0;
 
   const all = week.data ?? [];
@@ -69,6 +70,27 @@ export default function Friends() {
           </Pressable>
         }
       />
+
+      {friendList.data?.length ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.people}
+          contentContainerStyle={{ gap: 16, paddingHorizontal: gutter }}
+        >
+          {friendList.data.map((f) => (
+            <Pressable
+              key={f.id}
+              onPress={() => openFriend(f.id)}
+              style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}
+              accessibilityLabel={`See ${f.displayName}’s page`}
+            >
+              <Avatar name={f.displayName} url={f.avatarUrl} size={60} />
+              <Text style={styles.personName} numberOfLines={1}>{f.displayName}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
 
       <View style={styles.weekNav}>
         <Pressable
@@ -125,12 +147,12 @@ export default function Friends() {
                     {sunday ? 'Kept their week' : 'Kept that week'}
                   </Text>
                   {locked.map((f) => (
-                    <View key={f.friend.id} style={styles.row}>
+                    <Pressable key={f.friend.id} style={styles.row} onPress={() => openFriend(f.friend.id)}>
                       <Avatar name={f.friend.displayName} url={f.friend.avatarUrl} size={40} />
                       <Text style={[type.body, { flex: 1, fontSize: 17 }]}>{f.friend.displayName}</Text>
                       <Lock size={16} color={colors.ink2} strokeWidth={iconStroke} />
                       <Text style={type.small}>{f.snippetCount ? `${f.snippetCount} shared` : 'kept privately'}</Text>
-                    </View>
+                    </Pressable>
                   ))}
                   <Hairline style={{ marginVertical: 12 }} />
                   {canKeep ? (
@@ -181,6 +203,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.bg,
   },
+  people: { marginHorizontal: -gutter, marginBottom: 18 },
+  person: { width: 64, alignItems: 'center', gap: 6 },
+  personName: { fontSize: 12, color: colors.ink2, maxWidth: 64, textAlign: 'center' },
   weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
   weekLabel: { flex: 1, textAlign: 'center' },
   navOff: { opacity: 0.25 },

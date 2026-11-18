@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { REACTIONS, type FriendWeek, type Snippet } from '../../lib/api';
 import { shareInvite } from '../../lib/invite';
 import { useFriends, useNudge, useSettings } from '../../lib/queries';
@@ -28,8 +28,10 @@ export function NudgeRow({ fw, compact }: { fw: FriendWeek; compact?: boolean })
   const done = fw.nudged || nudge.isSuccess;
   return (
     <View style={[styles.row, compact && { paddingVertical: 2 }]}>
-      <Avatar name={fw.friend.displayName} url={fw.friend.avatarUrl} size={compact ? 28 : 40} />
-      <Text style={[type.body, { flex: 1, fontSize: compact ? 15 : 17 }]}>{fw.friend.displayName}</Text>
+      <Pressable onPress={() => openFriend(fw.friend.id)} style={styles.person}>
+        <Avatar name={fw.friend.displayName} url={fw.friend.avatarUrl} size={compact ? 28 : 40} />
+        <Text style={[type.body, { flex: 1, fontSize: compact ? 15 : 17 }]}>{fw.friend.displayName}</Text>
+      </Pressable>
       <TextButton
         title={done ? 'Nudged' : 'Nudge'}
         disabled={done || nudge.isPending}
@@ -94,6 +96,7 @@ export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s w
 }
 
 const styles = StyleSheet.create({
+  person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   closing: { alignItems: 'center', marginTop: 32, paddingHorizontal: 8 },

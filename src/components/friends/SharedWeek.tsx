@@ -3,7 +3,7 @@ import { DAY_SHORT, weekDays } from '../../lib/week';
 import { cardStyle, colors, type } from '../../theme';
 import { MediaThumb } from '../media';
 import { Avatar } from '../ui';
-import { ClosingNote, MomentMeta, openSnippet, type FriendsLayoutProps } from './common';
+import { ClosingNote, MomentMeta, openFriend, openSnippet, type FriendsLayoutProps } from './common';
 
 /**
  * Layout 1 — "Our week": everyone's moments on one Monday → Sunday rail, like Home.
@@ -18,9 +18,9 @@ export function SharedWeek({ weekStart, open, notPosted, sunday }: FriendsLayout
       <View style={styles.intro}>
         <View style={{ flexDirection: 'row' }}>
           {open.slice(0, 5).map((f, i) => (
-            <View key={f.friend.id} style={{ marginLeft: i ? -8 : 0 }}>
+            <Pressable key={f.friend.id} onPress={() => openFriend(f.friend.id)} style={{ marginLeft: i ? -8 : 0 }}>
               <Avatar name={f.friend.displayName} url={f.friend.avatarUrl} size={30} />
-            </View>
+            </Pressable>
           ))}
         </View>
         <Text style={[type.secondary, { flex: 1 }]}>
@@ -49,10 +49,15 @@ export function SharedWeek({ weekStart, open, notPosted, sunday }: FriendsLayout
                       style={({ pressed }) => [cardStyle, styles.entry, pressed && { opacity: 0.85 }]}
                     >
                       <View style={{ flex: 1, paddingRight: 12 }}>
-                        <View style={styles.who}>
+                        <Pressable
+                          onPress={() => openFriend(friend.id)}
+                          hitSlop={6}
+                          style={styles.who}
+                          accessibilityLabel={`See ${friend.displayName}’s page`}
+                        >
                           <Avatar name={friend.displayName} url={friend.avatarUrl} size={20} />
                           <Text style={type.small}>{friend.displayName}</Text>
-                        </View>
+                        </Pressable>
                         <Text style={type.cardTitle} numberOfLines={2}>{s.title || 'A moment'}</Text>
                         {s.reflection ? (
                           <Text style={[type.secondary, { marginTop: 3 }]} numberOfLines={2}>{s.reflection}</Text>
@@ -86,7 +91,7 @@ const styles = StyleSheet.create({
   labelCol: { width: LABEL_W, marginRight: 12, alignItems: 'center', justifyContent: 'center' },
   dayLabel: { fontSize: 17, color: colors.ink2, backgroundColor: colors.bg, paddingVertical: 4, minWidth: 40, textAlign: 'center' },
   entry: { flexDirection: 'row', alignItems: 'center', padding: 14 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6, alignSelf: 'flex-start' },
   thumb: { width: 72, height: 72 },
   quiet: { fontSize: 15, color: colors.ink3, fontStyle: 'italic', alignSelf: 'flex-start', marginTop: 6 },
 });

@@ -1,20 +1,45 @@
 import { useMutation } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { MoreHorizontal } from 'lucide-react-native';
+import { useMemo } from 'react';
+import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BackBar } from '../../components/BackBar';
 import { MediaThumb } from '../../components/media';
-import { Avatar, Card, EmptyState, Hairline, Loading, Screen, TextButton } from '../../components/ui';
-import { api } from '../../lib/api';
+import { Avatar, EmptyState, Loading, Screen } from '../../components/ui';
+import { api, type Snippet } from '../../lib/api';
 import { invalidateFriends, useFriendHistory, useFriends } from '../../lib/queries';
 import { blockUser, reportContent } from '../../lib/safety';
-import { formatDay, formatMonth, formatWeekRange, monthKey } from '../../lib/week';
-import { colors, type } from '../../theme';
+import { formatMonth, monthKey } from '../../lib/week';
+import { colors, gutter, iconStroke, type } from '../../theme';
 
-export default function FriendHistory() {
+const GAP = 3;
+
+/** A friend's page: who they are, then every moment they've shared with you as a photo grid, newest first. */
+export default function FriendProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const friends = useFriends();
   const friend = friends.data?.find((f) => f.id === id);
   const history = useFriendHistory(id);
+  const { width } = useWindowDimensions();
+  const tile = Math.floor((width - gutter * 2 - GAP * 2) / 3);
+
+  const moments = useMemo(
+    () =>
+      (history.data ?? [])
+        .flatMap((w) => w.snippets)
+        .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn) || b.createdAt.localeCompare(a.createdAt)),
+    [history.data],
+  );
+  const months = useMemo(() => {
+    const out: { key: string; label: string; items: Snippet[] }[] = [];
+    for (const s of moments) {
+      const mk = monthKey(s.happenedOn);
+      if (out[out.length - 1]?.key !== mk) out.push({ key: mk, label: formatMonth(s.happenedOn), items: [] });
+      out[out.length - 1].items.push(s);
+    }
+    return out;
+  }, [moments]);
+  const weeks = history.data?.length ?? 0;
 
   const remove = useMutation({
     mutationFn: () => api.removeFriend(id),
@@ -30,70 +55,97 @@ export default function FriendHistory() {
       { text: 'Remove', style: 'destructive', onPress: () => remove.mutate() },
     ]);
 
-  let lastMonth = '';
+  const more = () => {
+    if (!friend) return;
+    const actions = [
+      { title: 'Remove friend', run: confirmRemove, destructive: true },
+      { title: 'Report', run: () => reportContent({ userId: id }, 'person') },
+      { title: 'Block', run: () => blockUser(id, friend.displayName, () => router.back()), destructive: true },
+    ];
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: [...actions.map((a) => a.title), 'Cancel'],
+          cancelButtonIndex: actions.length,
+          destructiveButtonIndex: actions.flatMap((a, i) => (a.destructive ? [i] : [])),
+        },
+        (i) => actions[i]?.run(),
+      );
+    } else {
+      Alert.alert(friend.displayName, undefined, [
+        ...actions.map((a) => ({ text: a.title, onPress: a.run, style: a.destructive ? ('destructive' as const) : undefined })),
+        { text: 'Cancel', style: 'cancel' as const },
+      ]);
+    }
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BackBar />
+      <BackBar
+        right={
+          friend ? (
+            <Pressable onPress={more} hitSlop={12} accessibilityLabel="More options">
+              <MoreHorizontal size={24} color={colors.ink} strokeWidth={iconStroke} />
+            </Pressable>
+          ) : undefined
+        }
+      />
       <Screen contentStyle={{ paddingTop: 0 }}>
         {friend ? (
           <View style={styles.head}>
-            <Avatar name={friend.displayName} url={friend.avatarUrl} size={72} />
-            <Text style={[type.title, { fontSize: 20, marginTop: 12 }]}>{friend.displayName}</Text>
-            {friend.username ? <Text style={type.small}>@{friend.username}</Text> : null}
+            <Avatar name={friend.displayName} url={friend.avatarUrl} size={88} />
+            <View style={{ flex: 1 }}>
+              <Text style={type.heading}>{friend.displayName}</Text>
+              {friend.username ? <Text style={type.secondary}>@{friend.username}</Text> : null}
+              {moments.length ? (
+                <Text style={[type.small, { marginTop: 6 }]}>
+                  {moments.length} {moments.length === 1 ? 'moment' : 'moments'} shared with you · {weeks}{' '}
+                  {weeks === 1 ? 'week' : 'weeks'}
+                </Text>
+              ) : null}
+            </View>
           </View>
         ) : null}
 
         {history.isLoading ? (
           <Loading />
-        ) : !history.data?.length ? (
-          <EmptyState title="Nothing here yet" body="Moments they share in weeks you both keep will collect here." />
+        ) : !moments.length ? (
+          <EmptyState
+            title="Nothing here yet"
+            body="Moments they share in weeks you both keep will collect here."
+          />
         ) : (
-          history.data.map((w) => {
-            const mk = monthKey(w.weekStart);
-            const showMonth = mk !== lastMonth;
-            lastMonth = mk;
-            return (
-              <View key={w.weekStart}>
-                {showMonth ? <Text style={[type.label, { marginTop: 18, marginBottom: 8 }]}>{formatMonth(w.weekStart)}</Text> : null}
-                <Card style={{ paddingHorizontal: 14, paddingVertical: 6, marginBottom: 12 }}>
-                  <Text style={[type.small, { paddingTop: 8 }]}>{formatWeekRange(w.weekStart)}</Text>
-                  {w.snippets.map((s, i) => (
-                    <View key={s.id}>
-                      {i > 0 ? <Hairline /> : null}
-                      <Pressable
-                        style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
-                        onPress={() => router.push({ pathname: '/snippet/[id]', params: { id: s.id } })}
-                      >
-                        {s.media[0] ? <MediaThumb item={s.media[0]} style={styles.thumb} rounded={10} /> : null}
-                        <View style={{ flex: 1 }}>
-                          <Text style={type.cardTitle} numberOfLines={1}>{s.title || 'A moment'}</Text>
-                          <Text style={type.small}>{formatDay(s.happenedOn)}</Text>
-                        </View>
-                      </Pressable>
-                    </View>
-                  ))}
-                </Card>
+          months.map((m) => (
+            <View key={m.key} style={{ marginBottom: 18 }}>
+              <Text style={[type.label, { marginBottom: 8 }]}>{m.label}</Text>
+              <View style={styles.grid}>
+                {m.items.map((s) => (
+                  <Pressable
+                    key={s.id}
+                    onPress={() => router.push({ pathname: '/snippet/[id]', params: { id: s.id } })}
+                    style={({ pressed }) => [{ width: tile, height: tile }, pressed && { opacity: 0.8 }]}
+                    accessibilityLabel={s.title || 'A moment'}
+                  >
+                    {s.media[0] ? (
+                      <MediaThumb item={s.media[0]} style={{ width: tile, height: tile }} rounded={4} />
+                    ) : (
+                      <View style={[styles.noPhoto, { width: tile, height: tile }]}>
+                        <Text style={type.small} numberOfLines={3}>{s.title || 'A moment'}</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                ))}
               </View>
-            );
-          })
-        )}
-
-        {friend ? (
-          <View style={{ alignItems: 'center', marginTop: 28, gap: 20 }}>
-            <TextButton title="Remove friend" color={colors.danger} onPress={confirmRemove} disabled={remove.isPending} />
-            <View style={{ flexDirection: 'row', gap: 28 }}>
-              <TextButton title="Report" color={colors.ink2} onPress={() => reportContent({ userId: id }, 'person')} />
-              <TextButton title="Block" color={colors.ink2} onPress={() => blockUser(id, friend.displayName, () => router.back())} />
             </View>
-          </View>
-        ) : null}
+          ))
+        )}
       </Screen>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  head: { alignItems: 'center', marginBottom: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  thumb: { width: 52, height: 52 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 18, marginBottom: 24 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  noPhoto: { borderRadius: 4, backgroundColor: colors.fill, padding: 8, justifyContent: 'flex-end' },
 });
