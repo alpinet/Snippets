@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Archive, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { WeekReflection } from '../lib/api';
 import { shareInvite } from '../lib/invite';
 import { openEditor } from '../lib/nav';
 import { invalidateSnippets, keepPastWeek, useArchive, useFriends, useMyWeek, useSettings } from '../lib/queries';
@@ -29,7 +30,7 @@ export function LastWeekCard({ weekStart }: { weekStart: ISODate }) {
   const [sheet, setSheet] = useState(false);
   const inGrace = keepableWeekStart() === lastWeek;
   const keep = useMutation({
-    mutationFn: (line?: string) => keepPastWeek(lastWeek, line),
+    mutationFn: (reflection?: WeekReflection) => keepPastWeek(lastWeek, reflection),
     onSuccess: invalidateSnippets,
     onSettled: () => setSheet(false),
   });
@@ -70,7 +71,7 @@ export function LastWeekCard({ weekStart }: { weekStart: ISODate }) {
         count={n}
         sharedCount={week.data?.snippets.filter((s) => s.visibility === 'friends').length ?? 0}
         loading={keep.isPending}
-        onKeep={(line) => keep.mutate(line)}
+        onKeep={(reflection) => keep.mutate(reflection)}
         onClose={() => setSheet(false)}
       />
     </View>

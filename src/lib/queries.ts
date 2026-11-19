@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
-import { api, type ReactionKind } from './api';
+import { api, type ReactionKind, type WeekReflection } from './api';
 import { reportError } from './monitoring';
 import { keepableWeekStart, type ISODate } from './week';
 
@@ -97,8 +97,11 @@ export function usePickMonth() {
  * Keep a past week. Inside the grace window (last week, through Tuesday) that's the real Sunday
  * keep, which opens friends' shared moments; any older week just goes into your Lookback.
  */
-export const keepPastWeek = (weekStart: ISODate, line?: string) =>
-  weekStart === keepableWeekStart() ? api.publishWeek(weekStart, line) : api.backfillWeek(weekStart);
+export const keepPastWeek = async (weekStart: ISODate, reflection?: WeekReflection) => {
+  if (weekStart === keepableWeekStart()) return api.publishWeek(weekStart, reflection);
+  await api.backfillWeek(weekStart);
+  if (reflection && (reflection.line.trim() || reflection.rating)) await api.setWeekReflection(weekStart, reflection);
+};
 
 export function useNudge() {
   const qc = useQueryClient();

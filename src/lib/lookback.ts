@@ -1,6 +1,8 @@
 // Lookback rituals, as plain functions over your archive. No counts to beat, no streaks.
-import { MOMENT_KINDS, type MomentKind, type MonthPicks, type Profile, type Snippet } from './api/types';
-import { addDays, dayIndex, monthKey, parseISODate, toISODate, type ISODate } from './week';
+import {
+  MOMENT_KINDS, type MomentKind, type MonthPicks, type Profile, type Snippet, type Week, type WeekRating,
+} from './api/types';
+import { addDays, dayIndex, monthKey, parseISODate, toISODate, weekStartOf, type ISODate } from './week';
 
 export type Thread = { kind: MomentKind; title: string; snippets: Snippet[] };
 
@@ -30,6 +32,29 @@ export function peopleForYear(snippets: Snippet[], year: number): PersonThread[]
   }
   // Map keeps first-seen order, so ties go to whoever you were with most recently.
   return [...byId.values()].sort((a, b) => b.snippets.length - a.snippets.length);
+}
+
+export type YearWeek = { weekStart: ISODate; week?: Week; rating: WeekRating | null; future: boolean };
+
+/**
+ * Every week of `year` (weeks that start in it), oldest first, with how you rated the ones you kept.
+ * `counts` is how many weeks got each rating. The week in progress counts as future until it's kept.
+ */
+export function yearInWeeks(weeks: Week[], year: number, today: ISODate) {
+  const byStart = new Map(weeks.map((w) => [w.weekStart, w]));
+  let ws = weekStartOf(`${year}-01-01`);
+  if (parseISODate(ws).getFullYear() < year) ws = addDays(ws, 7);
+  const out: YearWeek[] = [];
+  const counts: Record<WeekRating, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  const current = weekStartOf(today);
+  for (; parseISODate(ws).getFullYear() === year; ws = addDays(ws, 7)) {
+    const week = byStart.get(ws);
+    const kept = week && week.status !== 'draft';
+    const rating = kept ? week.rating : null;
+    if (rating) counts[rating] += 1;
+    out.push({ weekStart: ws, week, rating, future: ws > current || (ws === current && !kept) });
+  }
+  return { weeks: out, counts };
 }
 
 /** The last Sunday of the month that `month` ("YYYY-MM") names. */

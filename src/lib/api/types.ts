@@ -89,12 +89,29 @@ export type Snippet = {
 
 export type WeekStatus = 'draft' | 'published' | 'backfilled';
 
+/** How the week was, from 1 (hard) to 5 (great). Private, like the reflection. */
+export type WeekRating = 1 | 2 | 3 | 4 | 5;
+export const WEEK_RATINGS: { value: WeekRating; label: string; prompt: string; plural: string }[] = [
+  { value: 5, label: 'Great', prompt: 'What made it great?', plural: 'Great weeks' },
+  { value: 4, label: 'Good', prompt: 'What made it good?', plural: 'Good weeks' },
+  { value: 3, label: 'Okay', prompt: 'What will you remember about it?', plural: 'Okay weeks' },
+  { value: 2, label: 'Low', prompt: 'What made it a low week?', plural: 'Low weeks' },
+  { value: 1, label: 'Hard', prompt: 'What made it hard?', plural: 'Hard weeks' },
+];
+export const isWeekRating = (r: unknown): r is WeekRating => WEEK_RATINGS.some((x) => x.value === r);
+export const ratingMeta = (r: WeekRating | null | undefined) => WEEK_RATINGS.find((x) => x.value === r);
+
+/** Your look back on a whole week: how it was and what made it that way. Never shown to anyone else. */
+export type WeekReflection = { line: string; rating: WeekRating | null };
+
 export type Week = {
   weekStart: ISODate;
   status: WeekStatus;
   publishedAt: string | null;
-  /** Your private one-line answer when you kept the week. Never shown to anyone else. */
+  /** Your private reflection on the week ("what made it good?"). Never shown to anyone else. */
   line: string | null;
+  /** How the week was. Private, like the line. */
+  rating: WeekRating | null;
   snippets: Snippet[];
 };
 
@@ -176,10 +193,10 @@ export interface Api {
   myArchive(): Promise<Week[]>;
   saveSnippet(input: SnippetInput, onProgress?: (fraction: number) => void): Promise<Snippet>;
   deleteSnippet(id: string): Promise<void>;
-  /** Keep your week on Sunday, optionally with its private one-line answer. */
-  publishWeek(weekStart: ISODate, line?: string): Promise<void>;
-  /** Set or clear (empty string) a week's private line. */
-  setWeekLine(weekStart: ISODate, line: string): Promise<void>;
+  /** Keep your week on Sunday, optionally rating it and saying what made it that way. */
+  publishWeek(weekStart: ISODate, reflection?: WeekReflection): Promise<void>;
+  /** Set a week's private rating and reflection; an empty line with no rating clears both. */
+  setWeekReflection(weekStart: ISODate, reflection: WeekReflection): Promise<void>;
   backfillWeek(weekStart: ISODate): Promise<void>;
   /** `shared`: friends can see it (marked for friends, and the week has been kept). */
   getSnippet(id: string): Promise<Snippet & { author: Profile; shared: boolean }>;

@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { WeekReflection } from '../lib/api';
 import { colors, gutter, radius, type } from '../theme';
 import { PrimaryButton, TextButton } from './ui';
+import { WeekReflectionFields } from './WeekRating';
 
-/** Sunday's close: a summary, one optional private line, then keep. */
+/** Sunday's close: a summary, how the week was and what made it that way (both private, optional), then keep. */
 export function KeepWeekSheet({ visible, count, sharedCount, loading, onKeep, onClose }: {
   visible: boolean; count: number; sharedCount: number; loading: boolean;
-  onKeep: (line: string) => void; onClose: () => void;
+  onKeep: (reflection: WeekReflection) => void; onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [line, setLine] = useState('');
+  const [reflection, setReflection] = useState<WeekReflection>({ line: '', rating: null });
 
   const summary = [
     `${count === 1 ? 'Your moment goes' : `Your ${count} moments go`} into your Lookback.`,
@@ -29,22 +31,12 @@ export function KeepWeekSheet({ visible, count, sharedCount, loading, onKeep, on
           <Text style={type.prompt}>Keep your week?</Text>
           <Text style={[type.secondary, { marginTop: 6 }]}>{summary}</Text>
 
-          <Text style={[type.label, { marginTop: 22, marginBottom: 8 }]}>
-            What will you remember about this week? <Text style={{ color: colors.ink3, fontWeight: '400' }}>Optional</Text>
-          </Text>
-          <TextInput
-            value={line}
-            onChangeText={setLine}
-            placeholder="One line, just for you."
-            placeholderTextColor={colors.ink3}
-            style={[styles.input, type.reflection]}
-            maxLength={140}
-            returnKeyType="done"
-            onSubmitEditing={() => onKeep(line)}
-          />
-          <Text style={[type.small, { marginTop: 6, color: colors.ink2 }]}>Only you will see this, on your Lookback.</Text>
+          <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 22 }}>
+            <WeekReflectionFields value={reflection} onChange={setReflection} />
+            <Text style={[type.small, { marginTop: 6, color: colors.ink2 }]}>Only you will see this, on your Lookback.</Text>
+          </ScrollView>
 
-          <PrimaryButton title="Keep my week" onPress={() => onKeep(line)} loading={loading} style={{ marginTop: 22 }} />
+          <PrimaryButton title="Keep my week" onPress={() => onKeep(reflection)} loading={loading} style={{ marginTop: 22 }} />
           <View style={{ alignItems: 'center', marginTop: 14 }}>
             <TextButton title="Not yet" color={colors.ink2} onPress={onClose} />
           </View>
@@ -70,13 +62,5 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: colors.hairlineStrong,
     marginBottom: 16,
-  },
-  input: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md - 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairlineStrong,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
   },
 });

@@ -19,6 +19,15 @@ export const colors = {
   danger: '#B4483A',
 };
 
+/** Week ratings, hard → great: dusk to terracotta. Soft enough that a hard week never reads as a failure. */
+export const ratingColors: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: '#7D7A99',
+  2: '#9AA59F',
+  3: '#CDB991',
+  4: '#DE9A63',
+  5: '#A85436',
+};
+
 export const radius = { sm: 10, md: 16, lg: 20, pill: 999 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 };
 export const gutter = 20;

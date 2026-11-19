@@ -13,7 +13,8 @@ import { prepareForUpload } from '../media';
 import { today, type ISODate } from '../week';
 import type {
   Api, Comment, FriendRequest, FriendWeek, LocalMedia, LookbackNote, MediaItem, MomentKind, MonthPicks, Profile,
-  ReactionKind, AnalyticsEvent, ReportTarget, Session, Settings, Snippet, SnippetInput, Visibility, Week, WeekStatus,
+  ReactionKind, AnalyticsEvent, ReportTarget, Session, Settings, Snippet, SnippetInput, Visibility, Week, WeekRating,
+  WeekReflection, WeekStatus,
 } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -356,7 +357,7 @@ export class SupabaseApi implements Api {
     const [w, s, l] = await Promise.all([
       this.sb.from('weeks').select('status,published_at').eq('user_id', uid).eq('week_start', weekStart).maybeSingle(),
       this.sb.from('snippets').select(SNIPPET_COLS).eq('user_id', uid).eq('week_start', weekStart),
-      this.sb.from('week_lines').select('line').eq('user_id', uid).eq('week_start', weekStart).maybeSingle(),
+      this.sb.from('week_lines').select('line,rating').eq('user_id', uid).eq('week_start', weekStart).maybeSingle(),
     ]);
     fail(w.error);
     fail(s.error);
@@ -366,6 +367,7 @@ export class SupabaseApi implements Api {
       status: (w.data?.status as WeekStatus) ?? 'draft',
       publishedAt: w.data?.published_at ?? null,
       line: l.data?.line ?? null,
+      rating: (l.data?.rating as WeekRating | null) ?? null,
       snippets: await this.hydrateSnippets((s.data ?? []) as unknown as SnippetRow[]),
     };
   }
@@ -375,19 +377,22 @@ export class SupabaseApi implements Api {
     const [w, s, l] = await Promise.all([
       this.sb.from('weeks').select('week_start,status,published_at').eq('user_id', uid),
       this.sb.from('snippets').select(SNIPPET_COLS).eq('user_id', uid),
-      this.sb.from('week_lines').select('week_start,line').eq('user_id', uid),
+      this.sb.from('week_lines').select('week_start,line,rating').eq('user_id', uid),
     ]);
     fail(w.error);
     fail(s.error);
     fail(l.error);
     const snippets = await this.hydrateSnippets((s.data ?? []) as unknown as SnippetRow[]);
-    const lines = new Map((l.data ?? []).map((r) => [r.week_start as string, r.line as string]));
+    const lines = new Map((l.data ?? []).map((r) => [
+      r.week_start as string, { line: r.line as string | null, rating: r.rating as WeekRating | null },
+    ]));
     return (w.data ?? [])
       .map((row) => ({
         weekStart: row.week_start as string,
         status: row.status as WeekStatus,
         publishedAt: row.published_at as string | null,
-        line: lines.get(row.week_start) ?? null,
+        line: lines.get(row.week_start)?.line ?? null,
+        rating: lines.get(row.week_start)?.rating ?? null,
         snippets: snippets.filter((x) => x.weekStart === row.week_start),
       }))
       .filter((wk) => wk.snippets.length > 0)
@@ -489,18 +494,18 @@ export class SupabaseApi implements Api {
     if (paths.length) await this.sb.storage.from('media').remove(paths);
   }
 
-  async publishWeek(weekStart: ISODate, line?: string) {
+  async publishWeek(weekStart: ISODate, reflection?: WeekReflection) {
     const { error } = await this.sb.rpc('publish_week', { wk: weekStart });
     fail(error);
-    if (line?.trim()) await this.setWeekLine(weekStart, line);
+    if (reflection && (reflection.line.trim() || reflection.rating)) await this.setWeekReflection(weekStart, reflection);
   }
 
-  async setWeekLine(weekStart: ISODate, line: string) {
+  async setWeekReflection(weekStart: ISODate, { line, rating }: WeekReflection) {
     const uid = await this.uid();
     const text = line.trim();
-    const { error } = text
+    const { error } = text || rating
       ? await this.sb.from('week_lines').upsert({
-          user_id: uid, week_start: weekStart, line: text, updated_at: new Date().toISOString(),
+          user_id: uid, week_start: weekStart, line: text || null, rating, updated_at: new Date().toISOString(),
         })
       : await this.sb.from('week_lines').delete().eq('user_id', uid).eq('week_start', weekStart);
     fail(error);
@@ -604,7 +609,8 @@ export class SupabaseApi implements Api {
         weekStart: row.week_start as string,
         status: row.status as WeekStatus,
         publishedAt: row.published_at as string | null,
-        line: null, // weekly lines are owner-only
+        line: null, // weekly reflections and ratings are owner-only
+        rating: null,
         snippets: snippets.filter((x) => x.weekStart === row.week_start),
       }))
       .filter((wk) => wk.snippets.length)

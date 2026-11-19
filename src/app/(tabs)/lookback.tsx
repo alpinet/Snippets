@@ -8,13 +8,16 @@ import { MediaThumb } from '../../components/media';
 import {
   Avatar, Badge, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
-import { kindLabel, type MonthPicks, type Snippet, type Week } from '../../lib/api';
-import { aroundLastYear, monthToPick, peopleForYear, threadsForYear, type PersonThread, type Thread } from '../../lib/lookback';
+import { WEEK_RATINGS, kindLabel, type MonthPicks, type Snippet, type Week } from '../../lib/api';
+import { RatingChip } from '../../components/WeekRating';
+import {
+  aroundLastYear, monthToPick, peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
+} from '../../lib/lookback';
 import { invalidateSnippets, keepPastWeek, useArchive, useMonthPicks, usePickMonth } from '../../lib/queries';
 import {
   addDays, currentWeekStart, formatLongDate, formatMonth, formatWeekRange, monthKey, monthName, parseISODate, today,
 } from '../../lib/week';
-import { colors, gutter, iconStroke, type } from '../../theme';
+import { colors, gutter, iconStroke, ratingColors, type } from '../../theme';
 
 type Entry =
   | { kind: 'month'; key: string; label: string; pick?: Snippet }
@@ -104,7 +107,8 @@ export default function Lookback() {
           <Tabs value={view} onChange={setView} />
           {view === 'threads' ? (
             <>
-              <Text style={[type.label, { marginBottom: 10 }]}>This year</Text>
+              <YearInWeeks weeks={archive.data ?? []} />
+              <Text style={[type.label, { marginTop: 26, marginBottom: 10 }]}>This year</Text>
               {threads.length ? (
                 <Threads threads={threads} />
               ) : (
@@ -298,6 +302,71 @@ function Threads({ threads }: { threads: Thread[] }) {
   );
 }
 
+/**
+ * "Your year in weeks": one square per week, coloured by how you rated it, a quarter to a row.
+ * Below, how many weeks of each kind; each opens those weeks and what you said made them that way.
+ */
+function YearInWeeks({ weeks }: { weeks: Week[] }) {
+  const { width } = useWindowDimensions();
+  const t = today();
+  const year = parseISODate(t).getFullYear();
+  const { weeks: grid, counts } = useMemo(() => yearInWeeks(weeks, year, t), [weeks, year, t]);
+  const cell = Math.floor((width - gutter * 2 - 32 - CELL_GAP * 12) / 13);
+  const rated = WEEK_RATINGS.filter((r) => counts[r.value] > 0);
+
+  return (
+    <Card style={styles.year}>
+      <Text style={type.cardTitle}>Your year in weeks</Text>
+      <View style={[styles.yearGrid, { marginTop: 12 }]}>
+        {grid.map((g) => {
+          const kept = g.week && g.week.status !== 'draft';
+          return (
+            <Pressable
+              key={g.weekStart}
+              disabled={!g.week}
+              onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: g.weekStart } })}
+              accessibilityLabel={`Week of ${formatWeekRange(g.weekStart)}`}
+              style={[
+                { width: cell, height: cell, borderRadius: 4 },
+                g.rating
+                  ? { backgroundColor: ratingColors[g.rating] }
+                  : kept
+                    ? { backgroundColor: colors.hairlineStrong }
+                    : g.future
+                      ? { backgroundColor: colors.fill, opacity: 0.6 }
+                      : { borderWidth: 1, borderColor: colors.hairlineStrong },
+              ]}
+            />
+          );
+        })}
+      </View>
+      {rated.length ? (
+        <View style={styles.counts}>
+          {rated.map((r) => (
+            <Pressable
+              key={r.value}
+              onPress={() => router.push({ pathname: '/rated/[rating]', params: { rating: String(r.value) } })}
+              style={({ pressed }) => [styles.count, pressed && { opacity: 0.7 }]}
+              accessibilityLabel={`${counts[r.value]} ${r.label.toLowerCase()} weeks`}
+            >
+              <View style={[styles.countDot, { backgroundColor: ratingColors[r.value] }]} />
+              <Text style={styles.countText}>
+                {counts[r.value]} {r.label.toLowerCase()}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <Text style={[type.small, { marginTop: 12 }]}>
+          Rate a week when you keep it, and your year fills in here.
+        </Text>
+      )}
+    </Card>
+  );
+}
+
+const CELL_GAP = 4;
+
 /** Friends you tagged this year, the ones you were with most first. Tap for every moment with them. */
 function People({ people }: { people: PersonThread[] }) {
   return (
@@ -384,8 +453,9 @@ function WeekCard({ week, showTitle = true }: { week: Week; showTitle?: boolean 
       onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
     >
       {showTitle ? <Text style={[type.cardTitle, { fontSize: 17, marginBottom: 10 }]}>{formatWeekRange(week.weekStart)}</Text> : null}
+      {week.rating ? <View style={{ marginBottom: 8 }}><RatingChip rating={week.rating} /></View> : null}
       {week.line ? (
-        <Text style={[type.quote, { marginBottom: 10 }]}>“{week.line}”</Text>
+        <Text style={[type.quote, { marginBottom: 10 }]} numberOfLines={3}>“{week.line}”</Text>
       ) : null}
       <View style={styles.strip}>
         {covers.map((m) => (
@@ -493,6 +563,20 @@ const styles = StyleSheet.create({
   threads: { marginHorizontal: -gutter },
   person: { width: 76, alignItems: 'center', gap: 4 },
   personName: { fontSize: 13, color: colors.ink, maxWidth: 76, textAlign: 'center', marginTop: 2 },
+  year: { padding: 16 },
+  yearGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: CELL_GAP },
+  counts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  count: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.fill,
+  },
+  countDot: { width: 9, height: 9, borderRadius: 5 },
+  countText: { fontSize: 13, color: colors.ink, fontWeight: '500' },
   threadGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
   thread: { padding: 12 },
   threadThumbs: { flexDirection: 'row', gap: 4 },

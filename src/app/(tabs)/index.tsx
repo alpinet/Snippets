@@ -8,7 +8,7 @@ import { GettingStartedCard, LastWeekCard } from '../../components/HomeCards';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
 import { MediaThumb } from '../../components/media';
 import { Card, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader } from '../../components/ui';
-import { api, kindLabel, type Snippet } from '../../lib/api';
+import { api, kindLabel, type Snippet, type WeekReflection } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { openEditor } from '../../lib/nav';
 import { invalidateSnippets, useMyWeek } from '../../lib/queries';
@@ -31,11 +31,11 @@ export default function Home() {
 
   const [keeping, setKeeping] = useState(false);
   const publish = useMutation({
-    mutationFn: (line: string) => api.publishWeek(wk, line),
-    onSuccess: async () => {
+    mutationFn: (reflection: WeekReflection) => api.publishWeek(wk, reflection),
+    onSuccess: async (_, reflection) => {
       setKeeping(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      track('week_kept', { moments: count, shared: sharedCount });
+      track('week_kept', { moments: count, shared: sharedCount, rated: reflection.rating !== null });
       await invalidateSnippets();
     },
   });
@@ -95,7 +95,7 @@ export default function Home() {
         count={count}
         sharedCount={sharedCount}
         loading={publish.isPending}
-        onKeep={(line) => publish.mutate(line)}
+        onKeep={(reflection) => publish.mutate(reflection)}
         onClose={() => setKeeping(false)}
       />
     </Screen>

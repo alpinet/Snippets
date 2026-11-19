@@ -1,6 +1,8 @@
 import { DemoApi } from '../api/demo';
 import type { LocalMedia, Snippet } from '../api/types';
-import { aroundLastYear, lastSundayOfMonth, monthToPick, noteAge, peopleForYear, threadsForYear } from '../lookback';
+import {
+  aroundLastYear, lastSundayOfMonth, monthToPick, noteAge, peopleForYear, threadsForYear, yearInWeeks,
+} from '../lookback';
 import { addDays, currentWeekStart, setClockOffset, today } from '../week';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -85,15 +87,17 @@ test('looking-back notes are owner-only', async () => {
 
 // Weekly line -------------------------------------------------------------------
 
-test('keeping your week can save one private line', async () => {
+test('keeping your week can rate it and say what made it that way', async () => {
   toSunday();
   const wk = currentWeekStart();
-  await api.publishWeek(wk, '  A quiet week, and I liked it.  ');
-  expect((await api.myWeek(wk)).line).toBe('A quiet week, and I liked it.');
-  expect((await api.myArchive()).find((w) => w.weekStart === wk)?.line).toBe('A quiet week, and I liked it.');
-  await api.setWeekLine(wk, '');
-  expect((await api.myWeek(wk)).line).toBeNull();
-  await expect(api.setWeekLine(wk, 'x'.repeat(141))).rejects.toThrow('one line');
+  await api.publishWeek(wk, { line: '  A quiet week, and I liked it.  ', rating: 4 });
+  expect((await api.myWeek(wk))).toMatchObject({ line: 'A quiet week, and I liked it.', rating: 4 });
+  expect((await api.myArchive()).find((w) => w.weekStart === wk)).toMatchObject({ rating: 4 });
+  await api.setWeekReflection(wk, { line: '', rating: 2 });
+  expect((await api.myWeek(wk))).toMatchObject({ line: null, rating: 2 });
+  await api.setWeekReflection(wk, { line: '', rating: null });
+  expect((await api.myWeek(wk))).toMatchObject({ line: null, rating: null });
+  await expect(api.setWeekReflection(wk, { line: 'x'.repeat(601), rating: null })).rejects.toThrow('few lines');
 });
 
 test('weekly lines are owner-only', async () => {
@@ -101,7 +105,7 @@ test('weekly lines are owner-only', async () => {
   await api.publishWeek(currentWeekStart());
   // Sarah wrote a line for last week; it never reaches friends.
   expect((await (api as unknown as Internals).load()).weekLines.some((l) => l.userId === 'sarah')).toBe(true);
-  expect((await api.friendHistory('sarah')).every((w) => w.line === null)).toBe(true);
+  expect((await api.friendHistory('sarah')).every((w) => w.line === null && w.rating === null)).toBe(true);
 });
 
 // Month pick -----------------------------------------------------------------
@@ -191,5 +195,26 @@ describe('your people', () => {
       id: saved.id, weekStart: wk, happenedOn: wk, title: 'picnic', reflection: '', visibility: 'private',
       media: saved.media, taggedIds: ['dan'],
     })).rejects.toThrow('You can only tag friends');
+  });
+});
+
+describe('your year in weeks', () => {
+  const week = (weekStart: string, status: 'draft' | 'published' | 'backfilled', rating: 1 | 2 | 3 | 4 | 5 | null) => ({
+    weekStart, status, rating, publishedAt: null, line: null, snippets: [],
+  });
+
+  it('lays out every week starting in the year and counts ratings on kept weeks only', () => {
+    const { weeks, counts } = yearInWeeks([
+      week('2026-01-05', 'published', 4),
+      week('2026-01-12', 'backfilled', 4),
+      week('2026-01-19', 'published', 1),
+      week('2026-01-26', 'draft', 5), // not kept: its rating doesn't count
+      week('2025-12-29', 'published', 5), // starts last year
+    ], 2026, '2026-03-04');
+    expect(weeks[0].weekStart).toBe('2026-01-05');
+    expect(weeks.length).toBe(52);
+    expect(counts).toEqual({ 1: 1, 2: 0, 3: 0, 4: 2, 5: 0 });
+    expect(weeks.find((w) => w.weekStart === '2026-03-02')?.future).toBe(true);
+    expect(weeks.find((w) => w.weekStart === '2026-02-23')?.future).toBe(false);
   });
 });
