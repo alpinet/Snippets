@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Check, Shuffle } from 'lucide-react-native';
+import { CalendarDays, Check, Clock, Shuffle, Sparkles } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CalendarView } from '../../components/CalendarView';
 import { MediaThumb } from '../../components/media';
 import {
@@ -28,7 +28,7 @@ export default function Lookback() {
   const archive = useArchive();
   const picks = useMonthPicks();
   const [shuffle, setShuffle] = useState(0);
-  const [view, setView] = useState<'timeline' | 'calendar'>('timeline');
+  const [view, setView] = useState<Tab>('timeline');
 
   const past = useMemo(
     () => (archive.data ?? []).filter((w) => w.weekStart < currentWeekStart()),
@@ -101,36 +101,42 @@ export default function Lookback() {
         />
       ) : (
         <>
-          {toPick ? <MonthPickCard month={toPick.month} snippets={toPick.snippets} /> : null}
-          <Text style={[type.label, { marginBottom: 10 }]}>Threads this year</Text>
-          {threads.length ? (
-            <Threads threads={threads} />
-          ) : (
-            <Text style={type.secondary}>
-              Mark a moment as a first time, a small joy or one of your people, and they’ll gather here.
-            </Text>
-          )}
-          {people.length ? (
+          <Tabs value={view} onChange={setView} />
+          {view === 'threads' ? (
             <>
-              <Text style={[type.label, { marginTop: 22, marginBottom: 10 }]}>Your people this year</Text>
-              <People people={people} />
+              <Text style={[type.label, { marginBottom: 10 }]}>This year</Text>
+              {threads.length ? (
+                <Threads threads={threads} />
+              ) : (
+                <Text style={type.secondary}>
+                  Mark a moment as a first time, a small joy or another kind, and they’ll gather here.
+                </Text>
+              )}
+              <Text style={[type.label, { marginTop: 26, marginBottom: 10 }]}>Who you were with this year</Text>
+              {people.length ? (
+                <People people={people} />
+              ) : (
+                <Text style={type.secondary}>Tag who was there in a moment, and they’ll gather here.</Text>
+              )}
             </>
-          ) : null}
-          <View style={{ height: 22 }} />
-          <Segmented value={view} onChange={setView} />
-          {view === 'calendar' ? (
+          ) : view === 'calendar' ? (
             <CalendarView snippets={all} />
           ) : (
-          <View style={styles.timeline}>
-            <View style={styles.rail} />
-            {entries.map((e) => (
-              <TimelineEntry key={e.key} entry={e} onShuffle={() => setShuffle((n) => n + 1)} />
-            ))}
-          </View>
+            <>
+              {toPick ? <MonthPickCard month={toPick.month} snippets={toPick.snippets} /> : null}
+              <View style={styles.timeline}>
+                <View style={styles.rail} />
+                {entries.map((e) => (
+                  <TimelineEntry key={e.key} entry={e} onShuffle={() => setShuffle((n) => n + 1)} />
+                ))}
+              </View>
+            </>
           )}
-          <View style={{ alignItems: 'center', marginTop: 18 }}>
-            <TextButton title="Add a past week" onPress={() => router.push('/backfill')} />
-          </View>
+          {view !== 'threads' ? (
+            <View style={{ alignItems: 'center', marginTop: 18 }}>
+              <TextButton title="Add a past week" onPress={() => router.push('/backfill')} />
+            </View>
+          ) : null}
         </>
       )}
     </Screen>
@@ -264,25 +270,31 @@ function ResurfacedMoment({ snippet }: { snippet: Snippet }) {
   );
 }
 
-/** "Your firsts this year": one card per kind you've used. Never a number to beat. */
+/** "Your firsts this year": one card per kind you've used, two to a row. Never a number to beat. */
 function Threads({ threads }: { threads: Thread[] }) {
+  const { width } = useWindowDimensions();
+  const cardW = Math.floor((width - gutter * 2 - GRID_GAP) / 2);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.threads} contentContainerStyle={{ gap: 10, paddingHorizontal: gutter }}>
+    <View style={styles.threadGrid}>
       {threads.map((t) => (
         <Card
           key={t.kind}
-          style={styles.thread}
+          style={[styles.thread, { width: cardW }]}
           onPress={() => router.push({ pathname: '/thread/[kind]', params: { kind: t.kind } })}
         >
           <View style={styles.threadThumbs}>
             {t.snippets.slice(0, 3).map((s) =>
-              s.media[0] ? <MediaThumb key={s.id} item={s.media[0]} style={styles.threadThumb} rounded={8} showPlay={false} /> : null,
+              s.media[0] ? (
+                <MediaThumb key={s.id} item={s.media[0]} style={styles.threadThumb} rounded={8} showPlay={false} />
+              ) : null,
             )}
           </View>
-          <Text style={[type.cardTitle, { fontSize: 15, marginTop: 10 }]} numberOfLines={2}>{t.title}</Text>
+          <Text style={[type.cardTitle, { fontSize: 15, marginTop: 10 }]} numberOfLines={2}>
+            {t.title.replace(/ this year$/, '')}
+          </Text>
         </Card>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -393,26 +405,38 @@ function WeekCard({ week, showTitle = true }: { week: Week; showTitle?: boolean 
   );
 }
 
-function Segmented({ value, onChange }: { value: 'timeline' | 'calendar'; onChange: (v: 'timeline' | 'calendar') => void }) {
+type Tab = 'timeline' | 'threads' | 'calendar';
+const TABS: { value: Tab; label: string; Icon: typeof Clock }[] = [
+  { value: 'timeline', label: 'Timeline', Icon: Clock },
+  { value: 'threads', label: 'Threads', Icon: Sparkles },
+  { value: 'calendar', label: 'Calendar', Icon: CalendarDays },
+];
+
+/** Three ways into your weeks, like a profile's tabs: the timeline, what gathered into threads, and the calendar. */
+function Tabs({ value, onChange }: { value: Tab; onChange: (v: Tab) => void }) {
   return (
-    <View style={styles.segmented}>
-      {(['timeline', 'calendar'] as const).map((v) => (
-        <Pressable
-          key={v}
-          onPress={() => onChange(v)}
-          style={[styles.segment, value === v && styles.segmentOn]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: value === v }}
-        >
-          <Text style={[styles.segmentText, value === v && { color: colors.ink }]}>
-            {v === 'timeline' ? 'Timeline' : 'Calendar'}
-          </Text>
-        </Pressable>
-      ))}
+    <View style={styles.tabs} accessibilityRole="tablist">
+      {TABS.map(({ value: v, label, Icon }) => {
+        const on = value === v;
+        return (
+          <Pressable
+            key={v}
+            onPress={() => onChange(v)}
+            style={styles.tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+          >
+            <Icon size={22} color={on ? colors.ink : colors.ink3} strokeWidth={on ? 2 : iconStroke} />
+            <Text style={[styles.tabText, on && styles.tabTextOn]}>{label}</Text>
+            <View style={[styles.tabBar, on && styles.tabBarOn]} />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
+const GRID_GAP = 10;
 const RAIL_X = 6;
 
 const styles = StyleSheet.create({
@@ -448,13 +472,18 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: colors.hairlineStrong,
   },
-  segmented: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 12, padding: 3, marginBottom: 20 },
-  segment: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9 },
-  segmentOn: {
-    backgroundColor: colors.card,
-    shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1,
+  tabs: {
+    flexDirection: 'row',
+    marginHorizontal: -gutter,
+    marginBottom: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineStrong,
   },
-  segmentText: { fontSize: 15, fontWeight: '500', color: colors.ink2 },
+  tab: { flex: 1, alignItems: 'center', gap: 4, paddingTop: 4 },
+  tabText: { fontSize: 13, fontWeight: '500', color: colors.ink2 },
+  tabTextOn: { color: colors.ink, fontWeight: '600' },
+  tabBar: { alignSelf: 'stretch', marginHorizontal: 18, height: 2.5, borderRadius: 2, marginTop: 6 },
+  tabBarOn: { backgroundColor: colors.accent },
   strip: { flexDirection: 'row', gap: 10 },
   stripThumb: { width: 84, height: 84 },
   meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
@@ -464,9 +493,10 @@ const styles = StyleSheet.create({
   threads: { marginHorizontal: -gutter },
   person: { width: 76, alignItems: 'center', gap: 4 },
   personName: { fontSize: 13, color: colors.ink, maxWidth: 76, textAlign: 'center', marginTop: 2 },
-  thread: { width: 160, padding: 12 },
+  threadGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
+  thread: { padding: 12 },
   threadThumbs: { flexDirection: 'row', gap: 4 },
-  threadThumb: { width: 42, height: 42 },
+  threadThumb: { flex: 1, aspectRatio: 1 },
   monthPick: { padding: 18, marginBottom: 20 },
   pickThumb: { width: 92, height: 92, borderRadius: 13, padding: 3, borderWidth: 1.5, borderColor: 'transparent' },
   pickThumbOn: { borderColor: colors.accent },
