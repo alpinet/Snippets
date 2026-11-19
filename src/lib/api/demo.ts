@@ -19,6 +19,8 @@ type DWeek = { userId: string; weekStart: ISODate; status: WeekStatus; published
 type DSnippet = {
   id: string; userId: string; weekStart: ISODate; happenedOn: ISODate; title: string;
   reflection: string; visibility: Visibility; kind: MomentKind | null; createdAt: string; media: MediaItem[];
+  /** Friends tagged in the moment (ids). */
+  tagged?: string[];
 };
 type DNote = LookbackNote & { userId: string };
 type DB = {
@@ -36,6 +38,8 @@ type DB = {
   monthPicks: { userId: string; month: string; snippetId: string }[];
   /** Set once the sample moments have been given kinds (demo data created before kinds existed had none). */
   kindsSeeded?: boolean;
+  /** Set once the sample moments have been given tagged friends. */
+  tagsSeeded?: boolean;
   blocks?: string[];
   events?: { name: AnalyticsEvent; props: Record<string, unknown>; at: string }[];
   reports?: (ReportTarget & { reason: string })[];
@@ -81,6 +85,8 @@ const MOMENTS: [string, string][] = [
 let momentCursor = 0;
 
 const SEED_KINDS: (MomentKind | null)[] = ['small_joy', 'first_time', null, 'people', 'proud_of', 'small_joy', 'hard_but_worth_it', null];
+// Who was there, for your own sample moments (cycled), so "Your people" in Lookback has something to show.
+const SEED_TAGS: string[][] = [['sarah'], [], ['jess', 'mike'], [], ['sarah'], ['priya'], [], ['mike']];
 
 function seed(): DB {
   photoCursor = 0;
@@ -238,6 +244,11 @@ export class DemoApi implements Api {
       if (!mine.some((x) => x.kind)) mine.forEach((x, i) => { x.kind = SEED_KINDS[i % SEED_KINDS.length]; });
       this.db.kindsSeeded = true;
     }
+    if (!this.db.tagsSeeded) {
+      const mine = this.db.snippets.filter((x) => x.userId === ME);
+      if (!mine.some((x) => x.tagged?.length)) mine.forEach((x, i) => { x.tagged = SEED_TAGS[i % SEED_TAGS.length]; });
+      this.db.tagsSeeded = true;
+    }
     this.db.notes ??= [];
     this.db.weekLines ??= [];
     this.db.monthPicks ??= [];
@@ -300,6 +311,7 @@ export class DemoApi implements Api {
     return {
       id: s.id, userId: s.userId, weekStart: s.weekStart, happenedOn: s.happenedOn, title: s.title,
       reflection: s.reflection, visibility: s.visibility, kind: s.kind ?? null, createdAt: s.createdAt, media: s.media,
+      tagged: (s.tagged ?? []).filter((id) => db.profiles[id]).map((id) => this.profile(id)),
       // Looking-back notes are owner-only: other people's moments never carry them.
       notes: s.userId !== ME ? [] : db.notes
         .filter((n) => n.snippetId === s.id && n.userId === ME)
@@ -482,6 +494,9 @@ export class DemoApi implements Api {
       throw new Error('Choose who this moment is for');
     }
     if (input.kind != null && !isMomentKind(input.kind)) throw new Error('That isn’t a kind of moment');
+    const tagged = input.taggedIds ? [...new Set(input.taggedIds)] : undefined;
+    if (tagged?.some((id) => !this.friendIds().includes(id))) throw new Error('You can only tag friends');
+    if (tagged && tagged.length > 12) throw new Error('A moment can tag up to 12 friends');
     let s = input.id ? db.snippets.find((x) => x.id === input.id && x.userId === ME) : undefined;
     if (!s) {
       const count = db.snippets.filter((x) => x.userId === ME && x.weekStart === input.weekStart).length;
@@ -500,6 +515,7 @@ export class DemoApi implements Api {
     s.reflection = input.reflection.trim();
     s.visibility = input.visibility;
     s.kind = input.kind ?? null;
+    if (tagged) s.tagged = tagged;
     s.media = input.media.map((m) =>
       m.local
         ? { id: uid(), kind: m.kind, url: m.uri, thumbUrl: null, cacheKey: m.uri, width: m.width, height: m.height, durationMs: m.durationMs }

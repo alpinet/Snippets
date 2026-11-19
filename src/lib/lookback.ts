@@ -1,5 +1,5 @@
 // Lookback rituals, as plain functions over your archive. No counts to beat, no streaks.
-import { MOMENT_KINDS, type MomentKind, type MonthPicks, type Snippet } from './api/types';
+import { MOMENT_KINDS, type MomentKind, type MonthPicks, type Profile, type Snippet } from './api/types';
 import { addDays, dayIndex, monthKey, parseISODate, toISODate, type ISODate } from './week';
 
 export type Thread = { kind: MomentKind; title: string; snippets: Snippet[] };
@@ -12,6 +12,24 @@ export function threadsForYear(snippets: Snippet[], year: number): Thread[] {
     title: `${thread} this year`,
     snippets: thisYear.filter((s) => s.kind === kind).sort((a, b) => b.happenedOn.localeCompare(a.happenedOn)),
   })).filter((t) => t.snippets.length > 0);
+}
+
+export type PersonThread = { person: Profile; snippets: Snippet[] };
+
+/** "Your people this year": everyone you tagged, the friends you shared the most moments with first. */
+export function peopleForYear(snippets: Snippet[], year: number): PersonThread[] {
+  const byId = new Map<string, PersonThread>();
+  const sorted = [...snippets]
+    .filter((s) => parseISODate(s.happenedOn).getFullYear() === year)
+    .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn));
+  for (const s of sorted) {
+    for (const p of s.tagged ?? []) {
+      if (!byId.has(p.id)) byId.set(p.id, { person: p, snippets: [] });
+      byId.get(p.id)!.snippets.push(s);
+    }
+  }
+  // Map keeps first-seen order, so ties go to whoever you were with most recently.
+  return [...byId.values()].sort((a, b) => b.snippets.length - a.snippets.length);
 }
 
 /** The last Sunday of the month that `month` ("YYYY-MM") names. */

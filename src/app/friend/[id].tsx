@@ -1,13 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { MoreHorizontal } from 'lucide-react-native';
+import { ChevronRight, MoreHorizontal } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BackBar } from '../../components/BackBar';
 import { MediaThumb } from '../../components/media';
-import { Avatar, EmptyState, Loading, Screen } from '../../components/ui';
+import { Avatar, Card, EmptyState, Loading, Screen } from '../../components/ui';
 import { api, type Snippet } from '../../lib/api';
-import { invalidateFriends, useFriendHistory, useFriends } from '../../lib/queries';
+import { invalidateFriends, useArchive, useFriendHistory, useFriends } from '../../lib/queries';
 import { blockUser, reportContent } from '../../lib/safety';
 import { formatMonth, monthKey } from '../../lib/week';
 import { colors, gutter, iconStroke, type } from '../../theme';
@@ -40,6 +40,16 @@ export default function FriendProfile() {
     return out;
   }, [moments]);
   const weeks = history.data?.length ?? 0;
+  // Your own moments where you tagged them: "Moments together".
+  const archive = useArchive();
+  const together = useMemo(
+    () =>
+      (archive.data ?? [])
+        .flatMap((w) => w.snippets)
+        .filter((s) => s.tagged.some((p) => p.id === id))
+        .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn)),
+    [archive.data, id],
+  );
 
   const remove = useMutation({
     mutationFn: () => api.removeFriend(id),
@@ -107,6 +117,26 @@ export default function FriendProfile() {
           </View>
         ) : null}
 
+        {friend && together.length ? (
+          <Card
+            style={styles.together}
+            onPress={() => router.push({ pathname: '/thread/[kind]', params: { kind: 'with', person: id } })}
+          >
+            <View style={styles.togetherThumbs}>
+              {together.slice(0, 4).map((s) =>
+                s.media[0] ? <MediaThumb key={s.id} item={s.media[0]} style={styles.togetherThumb} rounded={8} showPlay={false} /> : null,
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={type.cardTitle}>Moments together</Text>
+              <Text style={type.small}>
+                {together.length} of yours with {friend.displayName}
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.ink3} strokeWidth={iconStroke} />
+          </Card>
+        ) : null}
+
         {history.isLoading ? (
           <Loading />
         ) : !moments.length ? (
@@ -147,5 +177,8 @@ export default function FriendProfile() {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 18, marginBottom: 24 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  together: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginBottom: 22 },
+  togetherThumbs: { flexDirection: 'row', gap: 3 },
+  togetherThumb: { width: 36, height: 36 },
   noPhoto: { borderRadius: 4, backgroundColor: colors.fill, padding: 8, justifyContent: 'flex-end' },
 });

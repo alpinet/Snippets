@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { Check, Lock, Plus, Sparkles, Users } from 'lucide-react-native';
+import { Check, ImagePlus, Lock, Plus, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { GettingStartedCard, LastWeekCard } from '../../components/HomeCards';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
+import { MiniCalendar } from '../../components/MiniCalendar';
 import { MediaThumb } from '../../components/media';
 import { Card, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader } from '../../components/ui';
 import { api, kindLabel, type Snippet } from '../../lib/api';
@@ -15,7 +16,7 @@ import { invalidateSnippets, useMyWeek } from '../../lib/queries';
 import { useOnline } from '../../lib/useOnline';
 import { useTick } from '../../lib/useTick';
 import {
-  DAY_SHORT, currentWeekStart, formatWeekRange, isSunday, today, weekDays, type ISODate,
+  DAY_SHORT, currentWeekStart, dayIndex, isSunday, today, weekDays, type ISODate,
 } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
 
@@ -50,11 +51,28 @@ export default function Home() {
     <Screen
       refreshControl={<RefreshControl refreshing={week.isRefetching} onRefresh={() => week.refetch()} tintColor={colors.ink3} />}
     >
-      <ScreenHeader title="This week" subline={formatWeekRange(wk)} />
+      <ScreenHeader
+        title="This week"
+        right={
+          <Pressable
+            onPress={() => router.navigate('/lookback')}
+            hitSlop={8}
+            style={({ pressed }) => [{ marginTop: 4 }, pressed && { opacity: 0.7 }]}
+          >
+            <MiniCalendar weekStart={wk} today={t} />
+          </Pressable>
+        }
+      />
 
       <LastWeekCard weekStart={wk} />
       <GettingStartedCard weekStart={wk} momentsThisWeek={count} />
-      <PromptCard count={count} sunday={sunday} published={published} line={week.data?.line ?? null} />
+      <PromptCard
+        count={count}
+        sunday={sunday}
+        published={published}
+        line={week.data?.line ?? null}
+        onAdd={() => openEditor({ weekStart: wk })}
+      />
 
       {week.isLoading ? (
         <Loading />
@@ -71,7 +89,7 @@ export default function Home() {
               isToday={day === t}
               isFuture={day > t}
               snippets={snippets.filter((s) => s.happenedOn === day)}
-              canAdd={canAdd}
+              canAdd={canAdd && !published}
               onAdd={() => openEditor({ weekStart: wk, day })}
             />
           ))}
@@ -87,9 +105,7 @@ export default function Home() {
           style={{ marginTop: 20 }}
         />
       ) : null}
-      {!sunday && !published ? (
-        <Text style={[type.small, styles.footnote]}>Your moments are yours. Look back and keep your week on Sunday, or by Tuesday.</Text>
-      ) : null}
+      {!sunday && !published ? <KeepOnSunday /> : null}
       <KeepWeekSheet
         visible={keeping}
         count={count}
@@ -102,38 +118,65 @@ export default function Home() {
   );
 }
 
-function PromptCard({ count, sunday, published, line }: {
-  count: number; sunday: boolean; published: boolean; line: string | null;
+function PromptCard({ count, sunday, published, line, onAdd }: {
+  count: number; sunday: boolean; published: boolean; line: string | null; onAdd: () => void;
 }) {
-  let title: string;
-  let sub: string;
   if (published) {
-    title = 'Your week is kept.';
-    sub = 'See it in your Lookback';
-  } else if (sunday) {
-    title = 'Looking back, what mattered this week?';
-    sub = count === 0
-      ? 'Add up to 3 moments from any day, then keep your week.'
-      : `${count} of 3 moments. Keep your week when you’re ready.`;
-  } else {
-    title = 'What mattered to you this week?';
-    sub = count >= MAX ? 'These are your 3. Tap one to change it.' : 'Up to 3 moments, from any day this week.';
+    return (
+      <Card onPress={() => router.navigate('/lookback')} style={styles.prompt}>
+        <Check size={26} color={colors.accent} strokeWidth={1.5} />
+        <View style={{ flex: 1 }}>
+          <Text style={type.prompt}>Your week is kept.</Text>
+          {line ? <Text style={[type.quote, { marginTop: 4 }]}>“{line}”</Text> : null}
+          <Text style={[type.secondary, { marginTop: 2, color: colors.accent }]}>See it in your Lookback →</Text>
+        </View>
+      </Card>
+    );
   }
-  const Icon = published ? Check : Sparkles;
+  const full = count >= MAX;
   return (
-    <Card onPress={published ? () => router.navigate('/lookback') : undefined} style={styles.prompt}>
-      <Icon size={26} color={colors.accent} strokeWidth={1.5} />
-      <View style={{ flex: 1 }}>
-        <Text style={type.prompt}>{title}</Text>
-        {published && line ? (
-          <Text style={[type.quote, { marginTop: 4 }]}>“{line}”</Text>
-        ) : null}
-        <Text style={[type.secondary, { marginTop: 2 }, published && { color: colors.accent }]}>
-          {sub}
-          {published ? ' →' : ''}
-        </Text>
+    <Card style={styles.prompt}>
+      <View style={{ flex: 1, gap: 12 }}>
+        <View style={styles.promptHead}>
+          <Text style={[type.prompt, { flex: 1 }]}>
+            {full ? 'These are your 3.' : sunday ? 'Looking back, what mattered?' : 'What mattered this week?'}
+          </Text>
+          <View style={styles.slots} accessible accessibilityLabel={`${count} of ${MAX} moments`}>
+            {Array.from({ length: MAX }, (_, i) => (
+              <View key={i} style={[styles.slot, i < count && styles.slotOn]} />
+            ))}
+          </View>
+        </View>
+        {full ? (
+          <Text style={type.secondary}>Tap one to change it.</Text>
+        ) : (
+          // Photo first: you know what happened from your photos, and the photo knows the day.
+          <Pressable
+            onPress={onAdd}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.addPhotos, pressed && { opacity: 0.85 }]}
+          >
+            <ImagePlus size={20} color={colors.accentInk} strokeWidth={iconStroke} />
+            <Text style={styles.addPhotosText}>Add from your photos</Text>
+          </Pressable>
+        )}
       </View>
     </Card>
+  );
+}
+
+/** Keeping happens on Sunday. Until then the button is there, quietly waiting, so the ritual is visible. */
+function KeepOnSunday() {
+  const days = 6 - dayIndex(today());
+  const when = days === 1 ? 'Opens tomorrow' : `Opens in ${days} days`;
+  return (
+    <View style={{ marginTop: 20 }}>
+      <View style={styles.keepWaiting} accessibilityRole="button" accessibilityState={{ disabled: true }}>
+        <Lock size={16} color={colors.ink3} strokeWidth={iconStroke} />
+        <Text style={styles.keepWaitingText}>Keep your week on Sunday</Text>
+      </View>
+      <Text style={[type.caption, styles.footnote]}>{when} · or by Tuesday</Text>
+    </View>
   );
 }
 
@@ -141,7 +184,6 @@ function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
   day: ISODate; label: string; isToday: boolean; isFuture: boolean;
   snippets: Snippet[]; canAdd: boolean; onAdd: () => void;
 }) {
-  const showAddSlot = isToday && canAdd;
   return (
     <View style={styles.dayRow}>
       <View style={styles.labelCol}>
@@ -159,19 +201,8 @@ function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
         {snippets.map((s) => (
           <MomentCard key={s.id} snippet={s} onPress={() => openEditor({ weekStart: s.weekStart, id: s.id })} />
         ))}
-        {showAddSlot ? (
-          <Card dashed onPress={onAdd} style={styles.addSlot}>
-            <View style={styles.todayPill}>
-              <Text style={styles.todayPillText}>today</Text>
-            </View>
-            <View style={styles.addInner}>
-              <Plus size={18} color={colors.accent} strokeWidth={iconStroke} />
-              <Text style={styles.addText}>Add a moment</Text>
-            </View>
-          </Card>
-        ) : null}
-        {/* Earlier days this week are open too: a quiet "Add" on each empty one. */}
-        {!snippets.length && !showAddSlot ? (
+        {/* Each open day keeps a quiet "+", for a moment without a photo to date it. */}
+        {!snippets.length ? (
           !isFuture && canAdd ? (
             <Pressable
               onPress={onAdd}
@@ -180,8 +211,9 @@ function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
               hitSlop={{ top: 8, bottom: 8 }}
               style={({ pressed }) => [styles.emptyDay, styles.addDay, pressed && { opacity: 0.6 }]}
             >
-              <Plus size={15} color={colors.ink2} strokeWidth={iconStroke} />
-              <Text style={styles.addDayText}>Add</Text>
+              <View style={[styles.plus, isToday && styles.plusToday]}>
+                <Plus size={13} color={isToday ? colors.accent : colors.ink3} strokeWidth={2} />
+              </View>
             </Pressable>
           ) : (
             <View style={styles.emptyDay}>{!isFuture ? <View style={styles.dash} /> : null}</View>
@@ -222,6 +254,42 @@ const LABEL_W = 52;
 
 const styles = StyleSheet.create({
   prompt: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, marginBottom: 22 },
+  promptHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  slots: { flexDirection: 'row', gap: 5 },
+  slot: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.25, borderColor: colors.accentBorder },
+  slotOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  addPhotos: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  addPhotosText: { color: colors.accentInk, fontSize: 17, fontWeight: '500' },
+  keepWaiting: {
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: colors.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineStrong,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  keepWaitingText: { color: colors.ink2, fontSize: 17, fontWeight: '500' },
+  plus: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plusToday: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
   timeline: { position: 'relative' },
   rail: {
     position: 'absolute',
@@ -245,14 +313,8 @@ const styles = StyleSheet.create({
   thumb: { width: 64, height: 64 },
   audience: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
   audienceText: { fontSize: 12, color: colors.ink2 },
-  addSlot: { height: 58, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
-  todayPill: { backgroundColor: colors.accentSoft, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 },
-  todayPillText: { color: colors.accent, fontSize: 15, fontWeight: '500' },
-  addInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginRight: 40 },
-  addText: { color: colors.accent, fontSize: 17, fontWeight: '500' },
   emptyDay: { flex: 1, justifyContent: 'center' },
   addDay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4 },
-  addDayText: { fontSize: 15, color: colors.ink2 },
   dash: { width: 14, height: 1, backgroundColor: colors.hairlineStrong },
-  footnote: { textAlign: 'center', marginTop: 18, color: colors.ink2 },
+  footnote: { textAlign: 'center', marginTop: 8 },
 });

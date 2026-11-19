@@ -6,10 +6,10 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { CalendarView } from '../../components/CalendarView';
 import { MediaThumb } from '../../components/media';
 import {
-  Badge, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
+  Avatar, Badge, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
 import { kindLabel, type MonthPicks, type Snippet, type Week } from '../../lib/api';
-import { aroundLastYear, monthToPick, threadsForYear, type Thread } from '../../lib/lookback';
+import { aroundLastYear, monthToPick, peopleForYear, threadsForYear, type PersonThread, type Thread } from '../../lib/lookback';
 import { invalidateSnippets, keepPastWeek, useArchive, useMonthPicks, usePickMonth } from '../../lib/queries';
 import {
   addDays, currentWeekStart, formatLongDate, formatMonth, formatWeekRange, monthKey, monthName, parseISODate, today,
@@ -37,6 +37,7 @@ export default function Lookback() {
 
   const all = useMemo(() => (archive.data ?? []).flatMap((w) => w.snippets), [archive.data]);
   const threads = useMemo(() => threadsForYear(all, parseISODate(today()).getFullYear()), [all]);
+  const people = useMemo(() => peopleForYear(all, parseISODate(today()).getFullYear()), [all]);
   const toPick = useMemo(() => monthToPick(all, picks.data ?? {}, today()), [all, picks.data]);
 
   const entries = useMemo(() => {
@@ -109,6 +110,12 @@ export default function Lookback() {
               Mark a moment as a first time, a small joy or one of your people, and they’ll gather here.
             </Text>
           )}
+          {people.length ? (
+            <>
+              <Text style={[type.label, { marginTop: 22, marginBottom: 10 }]}>Your people this year</Text>
+              <People people={people} />
+            </>
+          ) : null}
           <View style={{ height: 22 }} />
           <Segmented value={view} onChange={setView} />
           {view === 'calendar' ? (
@@ -279,6 +286,31 @@ function Threads({ threads }: { threads: Thread[] }) {
   );
 }
 
+/** Friends you tagged this year, the ones you were with most first. Tap for every moment with them. */
+function People({ people }: { people: PersonThread[] }) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.threads}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: gutter }}
+    >
+      {people.map(({ person, snippets }) => (
+        <Pressable
+          key={person.id}
+          onPress={() => router.push({ pathname: '/thread/[kind]', params: { kind: 'with', person: person.id } })}
+          style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}
+          accessibilityLabel={`${snippets.length} moments with ${person.displayName}`}
+        >
+          <Avatar name={person.displayName} url={person.avatarUrl} size={56} />
+          <Text style={styles.personName} numberOfLines={1}>{person.displayName}</Text>
+          <Text style={type.caption} numberOfLines={1}>{snippets.length} together</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
 /** "Which moment stood out this month?" Pick one, or let it pass. */
 function MonthPickCard({ month, snippets }: { month: string; snippets: Snippet[] }) {
   const pick = usePickMonth();
@@ -430,6 +462,8 @@ const styles = StyleSheet.create({
   randomThumb: { width: 72, height: 72 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
   threads: { marginHorizontal: -gutter },
+  person: { width: 76, alignItems: 'center', gap: 4 },
+  personName: { fontSize: 13, color: colors.ink, maxWidth: 76, textAlign: 'center', marginTop: 2 },
   thread: { width: 160, padding: 12 },
   threadThumbs: { flexDirection: 'row', gap: 4 },
   threadThumb: { width: 42, height: 42 },

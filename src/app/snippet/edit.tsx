@@ -1,23 +1,24 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ImagePlus, Lock, Shuffle, Users } from 'lucide-react-native';
+import { Check, ImagePlus, Lock, Shuffle, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionSheetIOS, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaThumb } from '../../components/media';
-import { PrimaryButton, TextButton } from '../../components/ui';
+import { Avatar, PrimaryButton, TextButton } from '../../components/ui';
 import {
   MOMENT_KINDS, api, type DraftMedia, type MediaItem, type MomentKind, type Visibility,
 } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { pickMedia } from '../../lib/media';
 import { useOnline } from '../../lib/useOnline';
-import { invalidateSnippets, useMyWeek } from '../../lib/queries';
+import { invalidateSnippets, useArchive, useFriends, useMyWeek } from '../../lib/queries';
 import {
-  DAY_SHORT, currentWeekStart, formatWeekRange, keepableWeekStart, parseISODate, today, weekDays, weekStartOf, type ISODate,
+  DAY_SHORT, addDays, currentWeekStart, formatDay, formatLongDate, formatWeekRange, keepableWeekStart, parseISODate, today, weekDays, weekStartOf,
+  type ISODate,
 } from '../../lib/week';
 import { colors, gutter, iconStroke, radius, type } from '../../theme';
 
@@ -49,13 +50,15 @@ function asItem(m: DraftMedia): MediaItem {
 export default function EditSnippet() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ weekStart: string; day?: string; id?: string }>();
-  const weekStart = params.weekStart ?? currentWeekStart();
+  const openedOn = params.weekStart ?? currentWeekStart();
+  // A new moment follows its photo: picking one taken in an earlier week moves the moment there.
+  const [weekStart, setWeekStart] = useState<ISODate>(openedOn);
   const week = useMyWeek(weekStart);
   const existing = params.id ? week.data?.snippets.find((s) => s.id === params.id) : undefined;
   const isEdit = !!params.id;
   const t = today();
   const isPastWeek = weekStart < currentWeekStart();
-  const defaultDay = params.day ?? (weekStartOf(t) === weekStart ? t : weekStart);
+  const defaultDay = params.day ?? (weekStartOf(t) === openedOn ? t : openedOn);
 
   const [media, setMedia] = useState<DraftMedia[]>([]);
   const [happenedOn, setHappenedOn] = useState<ISODate>(defaultDay);
@@ -67,6 +70,17 @@ export default function EditSnippet() {
   const [kind, setKind] = useState<MomentKind | null>(null);
   const [promptIdx, setPromptIdx] = useState(() => Math.floor(Math.random() * PROMPTS.length));
   const [kindPrompt, setKindPrompt] = useState<string | null>(null);
+  const [tagged, setTagged] = useState<string[]>([]);
+  /** Set when the day (and maybe the week) came from the photo, so the editor can say so. */
+  const [fromPhoto, setFromPhoto] = useState<{ movedFrom?: ISODate; full?: ISODate; offer?: ISODate } | null>(null);
+  const friends = useFriends();
+  const archive = useArchive();
+  // Kinds you reach for most come first; the rest are a sideways scroll away.
+  const kinds = useMemo(() => {
+    const used = new Map<MomentKind, number>();
+    for (const w of archive.data ?? []) for (const x of w.snippets) if (x.kind) used.set(x.kind, (used.get(x.kind) ?? 0) + 1);
+    return [...MOMENT_KINDS].sort((a, b) => (used.get(b.kind) ?? 0) - (used.get(a.kind) ?? 0));
+  }, [archive.data]);
   const [progress, setProgress] = useState<number | null>(null);
   const hydrated = useRef(false);
   const dirty = useRef(false);
@@ -80,7 +94,13 @@ export default function EditSnippet() {
     setReflection(existing.reflection);
     setVisibility(existing.visibility);
     setKind(existing.kind);
+    setTagged(existing.tagged.map((p) => p.id));
   }, [existing]);
+
+  function toggleTag(id: string) {
+    dirty.current = true;
+    setTagged((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
 
   function chooseKind(next: MomentKind) {
     dirty.current = true;
@@ -103,11 +123,34 @@ export default function EditSnippet() {
     const res = await pickMedia(MAX_MEDIA - media.length);
     if (!res?.media.length) return;
     dirty.current = true;
+    const first = media.length === 0;
     setMedia((prev) => [...prev, ...res.media].slice(0, MAX_MEDIA));
-    // Pin to the day the photo was taken if it falls within this week.
-    if (!isEdit && !params.day && res.takenOn && weekStartOf(res.takenOn) === weekStart && res.takenOn <= t) {
-      setHappenedOn(res.takenOn);
+    // The first photo dates the moment: you know what happened from the photo, not the calendar.
+    const taken = res.takenOn;
+    if (isEdit || !first || !taken || taken > t) return;
+    const photoWeek = weekStartOf(taken);
+    if (photoWeek === weekStart) {
+      setHappenedOn(taken);
+      setFromPhoto({});
+    } else {
+      const target = await api.myWeek(photoWeek).catch(() => null);
+      if (!target || target.snippets.length >= 3) setFromPhoto({ full: taken });
+      // Recent weeks follow the photo on their own; an old photo asks first.
+      else if (photoWeek >= addDays(currentWeekStart(), -7 * 8)) moveTo(taken);
+      else setFromPhoto({ offer: taken });
     }
+  }
+
+  function moveTo(day: ISODate) {
+    setWeekStart(weekStartOf(day));
+    setHappenedOn(day);
+    setFromPhoto({ movedFrom: openedOn });
+  }
+
+  function undoMove() {
+    setWeekStart(openedOn);
+    setHappenedOn(defaultDay);
+    setFromPhoto(null);
   }
 
   function editMedia(index: number) {
@@ -149,7 +192,7 @@ export default function EditSnippet() {
   const save = useMutation({
     mutationFn: async () => {
       const saved = await api.saveSnippet(
-        { id: params.id, weekStart, happenedOn, title, reflection, visibility: visibility!, kind, media },
+        { id: params.id, weekStart, happenedOn, title, reflection, visibility: visibility!, kind, taggedIds: tagged, media },
         (f) => setProgress(f),
       );
       // Backfilling a past week puts it straight into the archive — no separate "save" step.
@@ -160,7 +203,9 @@ export default function EditSnippet() {
     },
     onSuccess: async () => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      track('moment_saved', { media: media.length, backfill: isPastWeek, edit: isEdit, shared: visibility === 'friends' });
+      track('moment_saved', {
+        media: media.length, backfill: isPastWeek, edit: isEdit, shared: visibility === 'friends', tagged: tagged.length,
+      });
       await invalidateSnippets();
       router.back();
     },
@@ -206,7 +251,25 @@ export default function EditSnippet() {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: gutter, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
-        {isPastWeek ? (
+        {fromPhoto?.movedFrom ? (
+          <View style={styles.note}>
+            <Text style={[type.small, { flex: 1, color: colors.ink }]}>
+              Taken {formatDay(happenedOn)}, so it goes in the week of {formatWeekRange(weekStart)}.
+            </Text>
+            <TextButton title="Keep it here" onPress={undoMove} />
+          </View>
+        ) : fromPhoto?.offer ? (
+          <View style={styles.note}>
+            <Text style={[type.small, { flex: 1, color: colors.ink }]}>Taken {formatLongDate(fromPhoto.offer)}.</Text>
+            <TextButton title="Move it to that week" onPress={() => moveTo(fromPhoto.offer!)} />
+          </View>
+        ) : fromPhoto?.full ? (
+          <View style={styles.note}>
+            <Text style={[type.small, { flex: 1, color: colors.ink }]}>
+              Taken {formatDay(fromPhoto.full)}, in a week that already has 3 moments. It’ll go in this week instead.
+            </Text>
+          </View>
+        ) : isPastWeek ? (
           <Text style={[type.small, { marginBottom: 12 }]}>Adding to the week of {formatWeekRange(weekStart)}</Text>
         ) : null}
 
@@ -230,8 +293,14 @@ export default function EditSnippet() {
         </Text>
 
         <Text style={[type.label, styles.label]}>What kind of moment? <Text style={{ color: colors.ink3, fontWeight: '400' }}>Optional</Text></Text>
-        <View style={styles.kinds}>
-          {MOMENT_KINDS.map((k) => {
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.kindScroll}
+          contentContainerStyle={styles.kinds}
+          keyboardShouldPersistTaps="handled"
+        >
+          {kinds.map((k) => {
             const selected = kind === k.kind;
             return (
               <Pressable
@@ -245,7 +314,51 @@ export default function EditSnippet() {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
+
+        {friends.data?.length ? (
+          <>
+            <Text style={[type.label, styles.label]}>
+              Who was there? <Text style={{ color: colors.ink3, fontWeight: '400' }}>Optional</Text>
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.kindScroll}
+              contentContainerStyle={styles.people}
+              keyboardShouldPersistTaps="handled"
+            >
+              {friends.data.map((f) => {
+                const on = tagged.includes(f.id);
+                return (
+                  <Pressable
+                    key={f.id}
+                    onPress={() => toggleTag(f.id)}
+                    style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={`${f.displayName} was there`}
+                  >
+                    <View style={[styles.ring, on && styles.ringOn]}>
+                      <Avatar name={f.displayName} url={f.avatarUrl} size={44} />
+                      {on ? (
+                        <View style={styles.tick}>
+                          <Check size={11} color={colors.accentInk} strokeWidth={3} />
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.personName, on && { color: colors.accent }]} numberOfLines={1}>
+                      {f.displayName}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            {tagged.length && visibility === 'private' ? (
+              <Text style={[type.small, { marginTop: 6 }]}>Just for you, so they won’t see it.</Text>
+            ) : null}
+          </>
+        ) : null}
 
         <View style={[styles.promptRow, styles.label]}>
           <Text style={[type.prompt, { flex: 1 }]}>{kindPrompt ?? PROMPTS[promptIdx]}</Text>
@@ -288,7 +401,12 @@ export default function EditSnippet() {
           returnKeyType="next"
         />
 
-        <Text style={[type.label, styles.label]}>Which day?</Text>
+        <Text style={[type.label, styles.label]}>
+          Which day?{' '}
+          {fromPhoto && !fromPhoto.full && !fromPhoto.offer ? (
+            <Text style={{ color: colors.ink3, fontWeight: '400' }}>From your photo</Text>
+          ) : null}
+        </Text>
         <View style={styles.days}>
           {days.map((d, i) => {
             const disabled = d > t;
@@ -300,6 +418,7 @@ export default function EditSnippet() {
                 onPress={() => {
                   dirty.current = true;
                   setHappenedOn(d);
+                  if (fromPhoto && !fromPhoto.movedFrom) setFromPhoto(null);
                 }}
                 style={[styles.day, selected && styles.daySelected, disabled && { opacity: 0.35 }]}
                 accessibilityState={{ selected, disabled }}
@@ -407,7 +526,36 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 120, lineHeight: 22 },
   promptRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  kindScroll: { marginHorizontal: -gutter },
+  kinds: { flexDirection: 'row', gap: 8, paddingHorizontal: gutter },
+  people: { flexDirection: 'row', gap: 14, paddingHorizontal: gutter },
+  person: { width: 56, alignItems: 'center', gap: 5 },
+  personName: { fontSize: 12, color: colors.ink2, maxWidth: 56, textAlign: 'center' },
+  ring: { padding: 2, borderRadius: 26, borderWidth: 2, borderColor: 'transparent' },
+  ringOn: { borderColor: colors.accent },
+  tick: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.accent,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.md - 2,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 14,
+  },
   kind: {
     paddingHorizontal: 12,
     paddingVertical: 7,

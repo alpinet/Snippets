@@ -41,13 +41,20 @@ export type Comment = {
 export type Visibility = 'private' | 'friends';
 
 /** Optional: what kind of moment this was. Lets Lookback gather threads ("Your firsts this year"). */
-export type MomentKind = 'small_joy' | 'first_time' | 'proud_of' | 'hard_but_worth_it' | 'people';
+export type MomentKind =
+  | 'small_joy' | 'first_time' | 'proud_of' | 'hard_but_worth_it' | 'people'
+  | 'adventure' | 'made_something' | 'grateful' | 'funny' | 'quiet';
 export const MOMENT_KINDS: { kind: MomentKind; label: string; prompt: string; thread: string }[] = [
   { kind: 'small_joy', label: 'Small joy', prompt: 'What made this small thing feel good?', thread: 'Small joys' },
   { kind: 'first_time', label: 'First time', prompt: 'What was new for you here?', thread: 'Your firsts' },
-  { kind: 'proud_of', label: 'Proud of', prompt: 'What did it take to get here?', thread: 'Things you were proud of' },
-  { kind: 'hard_but_worth_it', label: 'Hard but worth it', prompt: 'What made it worth it?', thread: 'Hard but worth it' },
   { kind: 'people', label: 'People', prompt: 'What do you appreciate about them?', thread: 'Your people' },
+  { kind: 'proud_of', label: 'Proud of', prompt: 'What did it take to get here?', thread: 'Things you were proud of' },
+  { kind: 'adventure', label: 'Adventure', prompt: 'Where did it take you?', thread: 'Adventures' },
+  { kind: 'funny', label: 'Made me laugh', prompt: 'What made it so funny?', thread: 'Things that made you laugh' },
+  { kind: 'grateful', label: 'Grateful for', prompt: 'What are you thankful for here?', thread: 'Things you were grateful for' },
+  { kind: 'made_something', label: 'Made something', prompt: 'What went into making it?', thread: 'Things you made' },
+  { kind: 'quiet', label: 'Quiet moment', prompt: 'What did the quiet give you?', thread: 'Quiet moments' },
+  { kind: 'hard_but_worth_it', label: 'Hard but worth it', prompt: 'What made it worth it?', thread: 'Hard but worth it' },
 ];
 export const isMomentKind = (k: unknown): k is MomentKind => MOMENT_KINDS.some((m) => m.kind === k);
 export const kindLabel = (k: MomentKind | null) => (k ? MOMENT_KINDS.find((m) => m.kind === k)?.label ?? null : null);
@@ -70,6 +77,8 @@ export type Snippet = {
   reflection: string;
   visibility: Visibility;
   kind: MomentKind | null;
+  /** Friends who were there. Seen wherever the moment is seen. */
+  tagged: Profile[];
   /** Your own looking-back notes, oldest first. Always empty on other people's moments. */
   notes: LookbackNote[];
   media: MediaItem[];
@@ -133,6 +142,8 @@ export type SnippetInput = {
   reflection: string;
   visibility: Visibility;
   kind?: MomentKind | null;
+  /** Friends to tag. Omitted leaves tags as they are. */
+  taggedIds?: string[];
   media: DraftMedia[];
 };
 

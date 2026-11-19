@@ -34,6 +34,7 @@ type SnippetRow = {
   reflection: string; visibility: Visibility; kind: MomentKind | null; position: number; created_at: string;
   media: MediaRow[]; reactions: { user_id: string; kind: ReactionKind }[]; comments: CommentRow[];
   lookback_notes: NoteRow[];
+  snippet_tags?: { profile: ProfileRow | null }[];
   author?: ProfileRow;
 };
 
@@ -44,7 +45,8 @@ const SNIPPET_COLS = `id,user_id,week_start,happened_on,title,reflection,visibil
   media(id,kind,path,thumb_path,width,height,duration_ms,position),
   reactions(user_id,kind),
   comments(id,snippet_id,body,created_at,author:profiles(${PROFILE_COLS})),
-  lookback_notes(${NOTE_COLS})`;
+  lookback_notes(${NOTE_COLS}),
+  snippet_tags(profile:profiles(${PROFILE_COLS}))`;
 
 const SIGNED_URL_TTL = 60 * 60 * 6;
 
@@ -122,6 +124,7 @@ export class SupabaseApi implements Api {
       this.sign('media', rows.flatMap((s) => s.media.flatMap((m) => [m.path, m.thumb_path]))),
       this.sign('avatars', rows.flatMap((s) => [
         s.author?.avatar_path, ...s.comments.map((c) => c.author?.avatar_path),
+        ...(s.snippet_tags ?? []).map((t) => t.profile?.avatar_path),
       ])),
     ]);
     return rows
@@ -134,6 +137,10 @@ export class SupabaseApi implements Api {
         reflection: s.reflection,
         visibility: s.visibility,
         kind: s.kind ?? null,
+        tagged: (s.snippet_tags ?? [])
+          .map((t) => t.profile)
+          .filter((p): p is ProfileRow => !!p)
+          .map((p) => this.toProfile(p)),
         notes: [...(s.lookback_notes ?? [])]
           .sort((a, b) => a.created_at.localeCompare(b.created_at))
           .map((n) => this.toNote(n)),
@@ -408,6 +415,20 @@ export class SupabaseApi implements Api {
     }
 
     try {
+      if (input.taggedIds) {
+        const ids = [...new Set(input.taggedIds)];
+        const clear = this.sb.from('snippet_tags').delete().eq('snippet_id', id);
+        const { error: delErr } = ids.length ? await clear.not('user_id', 'in', `(${ids.join(',')})`) : await clear;
+        fail(delErr);
+        if (ids.length) {
+          const { error: tagErr } = await this.sb.from('snippet_tags').upsert(
+            ids.map((user_id) => ({ snippet_id: id, user_id })),
+            { onConflict: 'snippet_id,user_id', ignoreDuplicates: true },
+          );
+          fail(tagErr);
+        }
+      }
+
       // Remove media the user took out.
       const { data: existing, error: exErr } = await this.sb
         .from('media').select('id,path,thumb_path').eq('snippet_id', id);
