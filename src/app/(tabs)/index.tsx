@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Check, Lock, Plus, Sparkles, Users } from 'lucide-react-native';
 import { useState } from 'react';
@@ -50,6 +51,12 @@ export default function Home() {
     <Screen
       refreshControl={<RefreshControl refreshing={week.isRefetching} onRefresh={() => week.refetch()} tintColor={colors.ink3} />}
     >
+      <Image
+        source={require('../../../assets/wordmark.png')}
+        style={styles.wordmark}
+        contentFit="contain"
+        accessibilityLabel="Snippets"
+      />
       <ScreenHeader title="This week" subline={formatWeekRange(wk)} />
 
       <LastWeekCard weekStart={wk} />
@@ -221,6 +228,8 @@ function MomentCard({ snippet, onPress }: { snippet: Snippet; onPress: () => voi
 const LABEL_W = 52;
 
 const styles = StyleSheet.create({
+  // The wordmark is 1287×439.
+  wordmark: { width: 108, height: 108 * (439 / 1287), marginBottom: 10 },
   prompt: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, marginBottom: 22 },
   timeline: { position: 'relative' },
   rail: {

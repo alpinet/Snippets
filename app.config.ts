@@ -46,7 +46,7 @@ const base: ExpoConfig = {
   "icon": "./assets/icon.png",
   "userInterfaceStyle": "light",
   "backgroundColor": "#FAF8F5",
-  "primaryColor": "#BF6547",
+  "primaryColor": "#A85436",
   "ios": {
     "bundleIdentifier": "com.snippets.app",
     "buildNumber": "1",
@@ -132,7 +132,7 @@ const base: ExpoConfig = {
     "package": "com.snippets.app",
     "versionCode": 1,
     "adaptiveIcon": {
-      "backgroundColor": "#BF6547",
+      "backgroundColor": "#A85436",
       "foregroundImage": "./assets/android-icon-foreground.png",
       "backgroundImage": "./assets/android-icon-background.png",
       "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -167,7 +167,7 @@ const base: ExpoConfig = {
       "expo-notifications",
       {
         "icon": "./assets/notification-icon.png",
-        "color": "#BF6547"
+        "color": "#A85436"
       }
     ],
     "expo-video",
