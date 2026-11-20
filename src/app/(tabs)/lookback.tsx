@@ -302,8 +302,11 @@ function Threads({ threads }: { threads: Thread[] }) {
   );
 }
 
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 /**
- * "Your year in weeks": one square per week, coloured by how you rated it, a quarter to a row.
+ * "Your year in weeks": a row per month (weeks belong to the month they start in), January to June
+ * on the left and July to December on the right, each week coloured by how you rated it.
  * Below, how many weeks of each kind; each opens those weeks and what you said made them that way.
  */
 function YearInWeeks({ weeks }: { weeks: Week[] }) {
@@ -311,34 +314,49 @@ function YearInWeeks({ weeks }: { weeks: Week[] }) {
   const t = today();
   const year = parseISODate(t).getFullYear();
   const { weeks: grid, counts } = useMemo(() => yearInWeeks(weeks, year, t), [weeks, year, t]);
-  const cell = Math.floor((width - gutter * 2 - 32 - CELL_GAP * 12) / 13);
+  const months = useMemo(() => {
+    const out: (typeof grid)[] = Array.from({ length: 12 }, () => []);
+    for (const g of grid) out[parseISODate(g.weekStart).getMonth()].push(g);
+    return out;
+  }, [grid]);
+  const colW = (width - gutter * 2 - 32 - COL_GAP) / 2;
+  const cell = Math.min(24, Math.floor((colW - LABEL_W - CELL_GAP * 4) / 5));
   const rated = WEEK_RATINGS.filter((r) => counts[r.value] > 0);
+  const thisMonth = parseISODate(t).getMonth();
+
+  const renderMonth = (m: number) => (
+    <View key={m} style={styles.monthRow}>
+      <Text style={[styles.monthLabel, m === thisMonth && { color: colors.accent }]}>{MONTH_ABBR[m]}</Text>
+      {months[m].map((g) => {
+        const kept = g.week && g.week.status !== 'draft';
+        return (
+          <Pressable
+            key={g.weekStart}
+            disabled={!g.week}
+            onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: g.weekStart } })}
+            accessibilityLabel={`Week of ${formatWeekRange(g.weekStart)}`}
+            style={[
+              { width: cell, height: cell, borderRadius: 6 },
+              g.rating
+                ? { backgroundColor: ratingColors[g.rating] }
+                : kept
+                  ? { backgroundColor: colors.hairlineStrong }
+                  : g.future
+                    ? { borderWidth: 1, borderColor: colors.hairline, borderStyle: 'dashed' }
+                    : { backgroundColor: colors.fill },
+            ]}
+          />
+        );
+      })}
+    </View>
+  );
 
   return (
     <Card style={styles.year}>
-      <Text style={type.cardTitle}>Your year in weeks</Text>
-      <View style={[styles.yearGrid, { marginTop: 12 }]}>
-        {grid.map((g) => {
-          const kept = g.week && g.week.status !== 'draft';
-          return (
-            <Pressable
-              key={g.weekStart}
-              disabled={!g.week}
-              onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: g.weekStart } })}
-              accessibilityLabel={`Week of ${formatWeekRange(g.weekStart)}`}
-              style={[
-                { width: cell, height: cell, borderRadius: 4 },
-                g.rating
-                  ? { backgroundColor: ratingColors[g.rating] }
-                  : kept
-                    ? { backgroundColor: colors.hairlineStrong }
-                    : g.future
-                      ? { backgroundColor: colors.fill, opacity: 0.6 }
-                      : { borderWidth: 1, borderColor: colors.hairlineStrong },
-              ]}
-            />
-          );
-        })}
+      <Text style={type.cardTitle}>Your {year} in weeks</Text>
+      <View style={styles.yearCols}>
+        <View style={{ flex: 1, gap: CELL_GAP + 2 }}>{[0, 1, 2, 3, 4, 5].map(renderMonth)}</View>
+        <View style={{ flex: 1, gap: CELL_GAP + 2 }}>{[6, 7, 8, 9, 10, 11].map(renderMonth)}</View>
       </View>
       {rated.length ? (
         <View style={styles.counts}>
@@ -365,6 +383,8 @@ function YearInWeeks({ weeks }: { weeks: Week[] }) {
   );
 }
 
+const LABEL_W = 34;
+const COL_GAP = 18;
 const CELL_GAP = 4;
 
 /** Friends you tagged this year, the ones you were with most first. Tap for every moment with them. */
@@ -564,7 +584,9 @@ const styles = StyleSheet.create({
   person: { width: 76, alignItems: 'center', gap: 4 },
   personName: { fontSize: 13, color: colors.ink, maxWidth: 76, textAlign: 'center', marginTop: 2 },
   year: { padding: 16 },
-  yearGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: CELL_GAP },
+  yearCols: { flexDirection: 'row', gap: COL_GAP, marginTop: 14 },
+  monthRow: { flexDirection: 'row', alignItems: 'center', gap: CELL_GAP },
+  monthLabel: { width: LABEL_W - CELL_GAP, fontSize: 12, color: colors.ink2, fontWeight: '500' },
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   count: {
     flexDirection: 'row',

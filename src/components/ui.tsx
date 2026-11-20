@@ -36,8 +36,8 @@ export function ScreenHeader({ title, subline, right, large }: {
   return (
     <View style={styles.header}>
       <View style={{ flex: 1 }}>
-        <Text style={[type.title, large && styles.largeTitle]} accessibilityRole="header">{title}</Text>
-        {subline ? <Text style={[type.subline, { marginTop: 2 }]}>{subline}</Text> : null}
+        <Text style={[type.screenTitle, large && styles.largeTitle]} accessibilityRole="header">{title}</Text>
+        {subline ? <Text style={[type.subline, styles.subline]}>{subline}</Text> : null}
       </View>
       {right}
     </View>
@@ -183,7 +183,8 @@ export function Hairline({ style }: { style?: StyleProp<ViewStyle> }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 16, marginBottom: 20 },
-  largeTitle: { fontSize: 38, letterSpacing: -0.6 },
+  largeTitle: { fontSize: 40, lineHeight: 46, letterSpacing: -0.8 },
+  subline: { marginTop: 4, color: colors.accent, fontWeight: '500', letterSpacing: 0.2 },
   dashed: {
     borderRadius: radius.lg,
     borderWidth: 1.25,

@@ -41,6 +41,8 @@ export const fontSize = { caption: 12, small: 13, body: 15, lead: 17, heading: 2
 
 export const type = {
   title: { fontFamily: family, fontSize: fontSize.title, fontWeight: '600', color: colors.ink, letterSpacing: -0.4 },
+  // Tab screen titles ("This week", "Lookback"): the serif voice of the wordmark, so they read as headings, not labels.
+  screenTitle: { fontFamily: serif, fontSize: 36, fontWeight: '600', color: colors.ink, letterSpacing: -0.6, lineHeight: 42 },
   subline: { fontFamily: family, fontSize: fontSize.body, fontWeight: '400', color: colors.ink2 },
   heading: { fontFamily: family, fontSize: fontSize.heading, fontWeight: '600', color: colors.ink, letterSpacing: -0.3 },
   prompt: { fontFamily: family, fontSize: fontSize.lead, fontWeight: '600', color: colors.ink, letterSpacing: -0.2 },

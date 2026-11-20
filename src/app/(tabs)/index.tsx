@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Check, Lock, Plus, Sparkles, Users } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { GettingStartedCard, LastWeekCard } from '../../components/HomeCards';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
 import { MediaThumb } from '../../components/media';
@@ -62,6 +62,13 @@ export default function Home() {
       <LastWeekCard weekStart={wk} />
       <GettingStartedCard weekStart={wk} momentsThisWeek={count} />
       <PromptCard count={count} sunday={sunday} published={published} line={week.data?.line ?? null} />
+      {canAdd && !published ? (
+        // No date needed: pick a photo from any day this week and the photo dates the moment.
+        <Card dashed onPress={() => openEditor({ weekStart: wk })} style={styles.addAny}>
+          <Plus size={18} color={colors.accent} strokeWidth={iconStroke} />
+          <Text style={styles.addText}>Add a moment from this week</Text>
+        </Card>
+      ) : null}
 
       {week.isLoading ? (
         <Loading />
@@ -78,24 +85,25 @@ export default function Home() {
               isToday={day === t}
               isFuture={day > t}
               snippets={snippets.filter((s) => s.happenedOn === day)}
-              canAdd={canAdd}
-              onAdd={() => openEditor({ weekStart: wk, day })}
             />
           ))}
         </View>
       )}
 
-      {sunday && !published ? (
-        <PrimaryButton
-          title="Keep your week"
-          onPress={() => setKeeping(true)}
-          disabled={count === 0 || !online}
-          loading={publish.isPending}
-          style={{ marginTop: 20 }}
-        />
-      ) : null}
-      {!sunday && !published ? (
-        <Text style={[type.small, styles.footnote]}>Your moments are yours. Look back and keep your week on Sunday, or by Tuesday.</Text>
+      {!published ? (
+        <>
+          {/* Always visible so the Sunday ritual is clear; it only opens on Sunday. */}
+          <PrimaryButton
+            title={sunday ? 'Save and reflect on your week' : 'Save and reflect on Sunday'}
+            onPress={() => setKeeping(true)}
+            disabled={!sunday || count === 0 || !online}
+            loading={publish.isPending}
+            style={[{ marginTop: 20 }, !sunday && styles.waiting]}
+          />
+          {!sunday ? (
+            <Text style={[type.caption, styles.footnote]}>Opens on Sunday. Missed it? You have until Tuesday.</Text>
+          ) : null}
+        </>
       ) : null}
       <KeepWeekSheet
         visible={keeping}
@@ -144,11 +152,9 @@ function PromptCard({ count, sunday, published, line }: {
   );
 }
 
-function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
-  day: ISODate; label: string; isToday: boolean; isFuture: boolean;
-  snippets: Snippet[]; canAdd: boolean; onAdd: () => void;
+function DayRow({ label, isToday, isFuture, snippets }: {
+  day: ISODate; label: string; isToday: boolean; isFuture: boolean; snippets: Snippet[];
 }) {
-  const showAddSlot = isToday && canAdd;
   return (
     <View style={styles.dayRow}>
       <View style={styles.labelCol}>
@@ -166,33 +172,8 @@ function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
         {snippets.map((s) => (
           <MomentCard key={s.id} snippet={s} onPress={() => openEditor({ weekStart: s.weekStart, id: s.id })} />
         ))}
-        {showAddSlot ? (
-          <Card dashed onPress={onAdd} style={styles.addSlot}>
-            <View style={styles.todayPill}>
-              <Text style={styles.todayPillText}>today</Text>
-            </View>
-            <View style={styles.addInner}>
-              <Plus size={18} color={colors.accent} strokeWidth={iconStroke} />
-              <Text style={styles.addText}>Add a moment</Text>
-            </View>
-          </Card>
-        ) : null}
-        {/* Earlier days this week are open too: a quiet "Add" on each empty one. */}
-        {!snippets.length && !showAddSlot ? (
-          !isFuture && canAdd ? (
-            <Pressable
-              onPress={onAdd}
-              accessibilityRole="button"
-              accessibilityLabel={`Add a moment on ${label}`}
-              hitSlop={{ top: 8, bottom: 8 }}
-              style={({ pressed }) => [styles.emptyDay, styles.addDay, pressed && { opacity: 0.6 }]}
-            >
-              <Plus size={15} color={colors.ink2} strokeWidth={iconStroke} />
-              <Text style={styles.addDayText}>Add</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.emptyDay}>{!isFuture ? <View style={styles.dash} /> : null}</View>
-          )
+        {!snippets.length ? (
+          <View style={styles.emptyDay}>{!isFuture ? <View style={styles.dash} /> : null}</View>
         ) : null}
       </View>
     </View>
@@ -229,7 +210,7 @@ const LABEL_W = 52;
 
 const styles = StyleSheet.create({
   // The wordmark is 1287×439.
-  wordmark: { width: 108, height: 108 * (439 / 1287), marginBottom: 10 },
+  wordmark: { width: 112, height: 112 * (439 / 1287), alignSelf: 'center', marginTop: 4, marginBottom: 4 },
   prompt: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, marginBottom: 22 },
   timeline: { position: 'relative' },
   rail: {
@@ -254,14 +235,10 @@ const styles = StyleSheet.create({
   thumb: { width: 64, height: 64 },
   audience: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
   audienceText: { fontSize: 12, color: colors.ink2 },
-  addSlot: { height: 58, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
-  todayPill: { backgroundColor: colors.accentSoft, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 },
-  todayPillText: { color: colors.accent, fontSize: 15, fontWeight: '500' },
-  addInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginRight: 40 },
   addText: { color: colors.accent, fontSize: 17, fontWeight: '500' },
+  addAny: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: -8, marginBottom: 22 },
+  waiting: { backgroundColor: colors.ink3, opacity: 0.55 },
   emptyDay: { flex: 1, justifyContent: 'center' },
-  addDay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4 },
-  addDayText: { fontSize: 15, color: colors.ink2 },
   dash: { width: 14, height: 1, backgroundColor: colors.hairlineStrong },
-  footnote: { textAlign: 'center', marginTop: 18, color: colors.ink2 },
+  footnote: { textAlign: 'center', marginTop: 8 },
 });
