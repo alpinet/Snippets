@@ -753,8 +753,9 @@ export class DemoApi implements Api {
   async nudge(friendId: string) {
     const db = await this.load();
     if (!this.friendIds().includes(friendId)) throw new Error('Not friends');
-    const wk = currentWeekStart();
-    if (this.friendPosted(friendId, wk)) return;
+    // Like the server: Sunday nudges are about this week, Monday/Tuesday ones about the week just ended.
+    const wk = keepableWeekStart();
+    if (!wk || this.friendPosted(friendId, wk)) return;
     if (!db.nudges.some((n) => n.from === ME && n.to === friendId && n.weekStart === wk)) {
       db.nudges.push({ from: ME, to: friendId, weekStart: wk });
     }

@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { GettingStartedCard, LastWeekCard } from '../../components/HomeCards';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
+import { WeekCalendar } from '../../components/WeekCalendar';
 import { MediaThumb } from '../../components/media';
 import { Card, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader } from '../../components/ui';
 import { api, kindLabel, type Snippet, type WeekReflection } from '../../lib/api';
@@ -57,7 +58,7 @@ export default function Home() {
         contentFit="contain"
         accessibilityLabel="Snippets"
       />
-      <ScreenHeader title="This week" subline={formatWeekRange(wk)} />
+      <ScreenHeader title="This week" subline={formatWeekRange(wk)} right={<WeekCalendar weekStart={wk} today={t} />} />
 
       <LastWeekCard weekStart={wk} />
       <GettingStartedCard weekStart={wk} momentsThisWeek={count} />

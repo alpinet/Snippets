@@ -9,7 +9,7 @@ import { ClosingNote, MomentMeta, openFriend, openSnippet, type FriendsLayoutPro
  * Layout 1 — "Our week": everyone's moments on one Monday → Sunday rail, like Home.
  * Opens with who shared, ends with who's still to come.
  */
-export function SharedWeek({ weekStart, open, notPosted, sunday }: FriendsLayoutProps) {
+export function SharedWeek({ weekStart, open, notPosted, sunday, canNudge }: FriendsLayoutProps) {
   const entries = open.flatMap((f) => f.snippets.map((s) => ({ s, friend: f.friend })));
   const total = entries.length;
 
@@ -76,7 +76,7 @@ export function SharedWeek({ weekStart, open, notPosted, sunday }: FriendsLayout
         })}
       </View>
 
-      <ClosingNote notPosted={notPosted} sunday={sunday} />
+      <ClosingNote notPosted={notPosted} canNudge={canNudge} />
     </View>
   );
 }

@@ -12,6 +12,8 @@ export type FriendsLayoutProps = {
   open: FriendWeek[]; // friends whose week is unlocked, with moments
   notPosted: FriendWeek[];
   sunday: boolean;
+  /** The week can still be kept (Sunday, or Monday/Tuesday for last week), so a nudge can help. */
+  canNudge: boolean;
   meId: string;
 };
 
@@ -41,6 +43,25 @@ export function NudgeRow({ fw, compact }: { fw: FriendWeek; compact?: boolean })
   );
 }
 
+/**
+ * Friends who haven't kept a week they still can (Sunday, or Monday/Tuesday for last week).
+ * A nudge is a gentle push notification: "A friend is thinking of you. How was your week?"
+ */
+export function NudgeCard({ notPosted, lastWeek }: { notPosted: FriendWeek[]; lastWeek: boolean }) {
+  if (!notPosted.length) return null;
+  return (
+    <View style={styles.nudgeCard}>
+      <Text style={type.cardTitle}>{lastWeek ? 'Haven’t kept last week yet' : 'Haven’t kept their week yet'}</Text>
+      <Text style={[type.secondary, { marginTop: 4, marginBottom: 8 }]}>
+        Nudge your friends to post. It lets them know you care how their week went.
+      </Text>
+      {notPosted.map((f) => (
+        <NudgeRow key={f.friend.id} fw={f} />
+      ))}
+    </View>
+  );
+}
+
 /** Quiet "❤️ 😂 · 2 replies" line. */
 export function MomentMeta({ snippet, style }: { snippet: Snippet; style?: object }) {
   const reacted = REACTIONS.filter((r) => snippet.reactions.some((x) => x.kind === r.kind));
@@ -58,8 +79,8 @@ export function MomentMeta({ snippet, style }: { snippet: Snippet; style?: objec
 }
 
 /** The end of the week's story: who's missing (with a quiet nudge on Sunday). */
-export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s week' }: {
-  notPosted: FriendWeek[]; sunday: boolean; text?: string;
+export function ClosingNote({ notPosted, canNudge, text = 'That’s everyone’s week' }: {
+  notPosted: FriendWeek[]; canNudge: boolean; text?: string;
 }) {
   const friends = useFriends();
   const settings = useSettings();
@@ -71,19 +92,11 @@ export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s w
         <Text style={[type.small, { color: colors.ink2 }]}>{text}</Text>
         <View style={styles.rule} />
       </View>
-      {notPosted.length ? (
-        sunday ? (
-          <View style={{ alignSelf: 'stretch', marginTop: 10 }}>
-            <Text style={[type.small, { textAlign: 'center', marginBottom: 6 }]}>Still to come</Text>
-            {notPosted.map((f) => (
-              <NudgeRow key={f.friend.id} fw={f} compact />
-            ))}
-          </View>
-        ) : (
-          <Text style={[type.small, { textAlign: 'center', marginTop: 8, color: colors.ink2 }]}>
-            {listNames(notPosted.map((f) => f.friend.displayName))} didn’t keep that week.
-          </Text>
-        )
+      {/* While they still can, the nudge card at the top covers who's missing. */}
+      {notPosted.length && !canNudge ? (
+        <Text style={[type.small, { textAlign: 'center', marginTop: 8, color: colors.ink2 }]}>
+          {listNames(notPosted.map((f) => f.friend.displayName))} didn’t keep that week.
+        </Text>
       ) : null}
       {few && settings.data ? (
         <View style={styles.invite}>
@@ -96,6 +109,12 @@ export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s w
 }
 
 const styles = StyleSheet.create({
+  nudgeCard: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 18,
+  },
   person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4 },

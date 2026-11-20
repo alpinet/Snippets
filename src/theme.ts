@@ -19,13 +19,13 @@ export const colors = {
   danger: '#B4483A',
 };
 
-/** Week ratings, hard → great: dusk to terracotta. Soft enough that a hard week never reads as a failure. */
+/** Week ratings, hard → great: the familiar red-to-green, softened to sit with the warm palette. */
 export const ratingColors: Record<1 | 2 | 3 | 4 | 5, string> = {
-  1: '#7D7A99',
-  2: '#9AA59F',
-  3: '#CDB991',
-  4: '#DE9A63',
-  5: '#A85436',
+  1: '#C8564B', // hard: red
+  2: '#E58E4F', // low: orange
+  3: '#E3BE4F', // okay: yellow
+  4: '#94BE62', // good: light green
+  5: '#4C9A5E', // great: green
 };
 
 export const radius = { sm: 10, md: 16, lg: 20, pill: 999 };

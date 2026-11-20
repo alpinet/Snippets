@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { ChevronLeft, ChevronRight, Lock, UserPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { NudgeRow, openFriend } from '../../components/friends/common';
+import { NudgeCard, openFriend } from '../../components/friends/common';
 import { SharedWeek } from '../../components/friends/SharedWeek';
 import {
   Avatar, Card, EmptyState, ErrorNote, Hairline, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
@@ -128,19 +128,18 @@ export default function Friends() {
         />
       ) : (
         <>
+          {canKeep ? <NudgeCard notPosted={notPosted} lastWeek={!sunday} /> : null}
           {open.length ? (
-            <SharedWeek weekStart={wk} open={open} notPosted={notPosted} sunday={sunday} meId={me.data?.id ?? ''} />
+            <SharedWeek
+              weekStart={wk}
+              open={open}
+              notPosted={notPosted}
+              sunday={sunday}
+              canNudge={canKeep}
+              meId={me.data?.id ?? ''}
+            />
           ) : (
             <>
-              {sunday && notPosted.length ? (
-                <Card style={styles.listCard}>
-                  <Text style={[type.cardTitle, { marginBottom: 6 }]}>Haven’t kept their week yet</Text>
-                  {notPosted.map((f) => (
-                    <NudgeRow key={f.friend.id} fw={f} />
-                  ))}
-                </Card>
-              ) : null}
-
               {locked.length ? (
                 <Card style={styles.listCard}>
                   <Text style={[type.cardTitle, { marginBottom: 6 }]}>
@@ -170,7 +169,7 @@ export default function Friends() {
                 </Card>
               ) : null}
 
-              {!locked.length && !(sunday && notPosted.length) ? (
+              {!locked.length && !(canKeep && notPosted.length) ? (
                 <EmptyState
                   title={sunday ? 'Nothing shared yet' : 'A quiet week'}
                   body={sunday ? 'Moments show up here as friends keep their weeks today.' : 'Nobody shared anything that week. Sunday’s a fresh start.'}
