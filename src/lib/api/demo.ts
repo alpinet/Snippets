@@ -2,7 +2,8 @@
 // Mirrors the server rules in supabase/migrations so the whole app can be exercised offline.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  addDays, currentWeekStart, dayIndex, isSunday, keepableWeekStart, monthKey, now, today, weekStartOf, type ISODate,
+  addDays, currentWeekStart, dayIndex, isSunday, keepableWeekStart, monthKey, now, socialWeekStart, today, weekStartOf,
+  type ISODate,
 } from '../week';
 import {
   isMomentKind, isWeekRating,
@@ -753,9 +754,9 @@ export class DemoApi implements Api {
   async nudge(friendId: string) {
     const db = await this.load();
     if (!this.friendIds().includes(friendId)) throw new Error('Not friends');
-    // Like the server: Sunday nudges are about this week, Monday/Tuesday ones about the week just ended.
-    const wk = keepableWeekStart();
-    if (!wk || this.friendPosted(friendId, wk)) return;
+    // Like the server: on Sunday a nudge is about this week, any other day about the week just ended.
+    const wk = socialWeekStart();
+    if (this.friendPosted(friendId, wk)) return;
     if (!db.nudges.some((n) => n.from === ME && n.to === friendId && n.weekStart === wk)) {
       db.nudges.push({ from: ME, to: friendId, weekStart: wk });
     }

@@ -1,6 +1,6 @@
--- Nudges follow the keep window: on Sunday a nudge is about the friend's week in progress; on the
--- Monday and Tuesday after, it's about the week that just ended (which they can still keep).
--- Other days there's nothing they could do about it yet, so a nudge does nothing.
+-- A nudge is about the most recent week a friend could have kept: on Sunday, the week in progress;
+-- Monday to Saturday, the week that just ended (keepable through Tuesday, a gentle "we missed you"
+-- after that). Recording it against that week lets the Friends tab show who you've nudged.
 
 create or replace function public.nudge(friend uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -10,10 +10,7 @@ declare
   wk date;
 begin
   if not are_friends(auth.uid(), friend) then raise exception 'Not friends'; end if;
-  if dow = 7 then wk := this_week;
-  elsif dow <= 2 then wk := this_week - 7;
-  else return;
-  end if;
+  wk := case when dow = 7 then this_week else this_week - 7 end;
   if exists (select 1 from weeks where user_id = friend and week_start = wk and status = 'published') then
     return; -- already kept
   end if;

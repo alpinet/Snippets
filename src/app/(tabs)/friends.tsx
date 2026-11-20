@@ -128,14 +128,15 @@ export default function Friends() {
         />
       ) : (
         <>
-          {canKeep ? <NudgeCard notPosted={notPosted} lastWeek={!sunday} /> : null}
+          {/* The latest week only: nudging about an older one would just be a reminder of a miss. */}
+          {idx === 0 ? <NudgeCard notPosted={notPosted} lastWeek={!sunday} stillOpen={canKeep} /> : null}
           {open.length ? (
             <SharedWeek
               weekStart={wk}
               open={open}
               notPosted={notPosted}
               sunday={sunday}
-              canNudge={canKeep}
+              canNudge={idx === 0}
               meId={me.data?.id ?? ''}
             />
           ) : (
@@ -169,7 +170,7 @@ export default function Friends() {
                 </Card>
               ) : null}
 
-              {!locked.length && !(canKeep && notPosted.length) ? (
+              {!locked.length && !(idx === 0 && notPosted.length) ? (
                 <EmptyState
                   title={sunday ? 'Nothing shared yet' : 'A quiet week'}
                   body={sunday ? 'Moments show up here as friends keep their weeks today.' : 'Nobody shared anything that week. Sunday’s a fresh start.'}

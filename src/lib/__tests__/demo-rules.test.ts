@@ -144,21 +144,12 @@ test('one nudge per friend per week', async () => {
   expect(jess.nudged).toBe(true);
 });
 
-test('nudges follow the keep window: Monday is about last week, midweek does nothing', async () => {
+test('midweek, a nudge is about the week just ended, and shows as sent', async () => {
   const lastWeek = addDays(currentWeekStart(), -7);
-  const notKept = (await api.friendsWeek(lastWeek)).filter((f) => !f.posted).map((f) => f.friend.id);
-  // Wednesday: nothing anyone could keep yet.
-  for (const id of notKept) await api.nudge(id);
-  expect((await api.friendsWeek(lastWeek)).some((f) => f.nudged)).toBe(false);
-  // The Monday after: a nudge is about last week.
-  setClockOffset(-2 * 86_400_000);
-  const monday = addDays(currentWeekStart(), 0);
-  expect(today()).toBe(monday);
-  const prev = addDays(monday, -7);
-  const missing = (await api.friendsWeek(prev)).filter((f) => !f.posted);
+  const missing = (await api.friendsWeek(lastWeek)).filter((f) => !f.posted);
   expect(missing.length).toBeGreaterThan(0);
   await api.nudge(missing[0].friend.id);
-  expect((await api.friendsWeek(prev)).find((f) => f.friend.id === missing[0].friend.id)?.nudged).toBe(true);
+  expect((await api.friendsWeek(lastWeek)).find((f) => f.friend.id === missing[0].friend.id)?.nudged).toBe(true);
 });
 
 test('cannot react to or comment on a locked snippet', async () => {

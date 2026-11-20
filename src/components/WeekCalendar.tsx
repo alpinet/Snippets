@@ -2,9 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { addDays, formatWeekRange, parseISODate, toISODate, weekStartOf, type ISODate } from '../lib/week';
 import { colors, radius } from '../theme';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
-  'November', 'December'];
-const HEAD = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 /**
  * The month this week sits in, with the week highlighted and today circled, so "Nov 16 – 22"
@@ -20,11 +18,6 @@ export function WeekCalendar({ weekStart, today }: { weekStart: ISODate; today: 
   return (
     <View style={styles.box} accessible accessibilityLabel={`This week, ${formatWeekRange(weekStart)}`}>
       <Text style={styles.month}>{MONTHS[d.getMonth()]}</Text>
-      <View style={styles.row}>
-        {HEAD.map((h, i) => (
-          <Text key={i} style={[styles.cell, styles.head]}>{h}</Text>
-        ))}
-      </View>
       {rows.map((w) => {
         const lit = w === weekStart;
         return (
@@ -58,28 +51,27 @@ export function WeekCalendar({ weekStart, today }: { weekStart: ISODate; today: 
   );
 }
 
-const CELL = 19;
+const CELL = 13;
+const ROW = 10.5;
 
 const styles = StyleSheet.create({
   box: {
-    width: CELL * 7 + 16,
-    paddingHorizontal: 8,
-    paddingTop: 8,
-    paddingBottom: 6,
-    borderRadius: radius.md,
+    width: CELL * 7 + 12,
+    paddingHorizontal: 6,
+    paddingTop: 5,
+    paddingBottom: 5,
+    borderRadius: radius.sm,
     backgroundColor: colors.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  month: { fontSize: 11, fontWeight: '600', color: colors.accent, textAlign: 'center', marginBottom: 3, letterSpacing: 0.3 },
-  row: { flexDirection: 'row', height: CELL, alignItems: 'center', borderRadius: CELL / 2 },
+  month: { fontSize: 9, fontWeight: '700', color: colors.accent, textAlign: 'center', marginBottom: 1, letterSpacing: 0.4 },
+  row: { flexDirection: 'row', height: ROW, alignItems: 'center', borderRadius: ROW / 2 },
   rowLit: { backgroundColor: colors.accentSoft },
   cellBox: { width: CELL, alignItems: 'center' },
-  dayWrap: { width: CELL - 2, height: CELL - 2, borderRadius: (CELL - 2) / 2, alignItems: 'center', justifyContent: 'center' },
+  dayWrap: { width: ROW + 1, height: ROW + 1, borderRadius: (ROW + 1) / 2, alignItems: 'center', justifyContent: 'center' },
   todayWrap: { backgroundColor: colors.accent },
-  cell: { width: CELL, textAlign: 'center', fontSize: 10, color: colors.ink3, fontVariant: ['tabular-nums'] },
-  head: { fontWeight: '600', color: colors.ink2 },
-  dayText: { textAlign: 'center', fontSize: 10, color: colors.ink3, fontVariant: ['tabular-nums'] },
+  dayText: { textAlign: 'center', fontSize: 7, color: colors.ink3, fontVariant: ['tabular-nums'] },
   dayLit: { color: colors.accent, fontWeight: '600' },
   today: { color: colors.accentInk, fontWeight: '700' },
 });

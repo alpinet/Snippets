@@ -44,14 +44,17 @@ export function NudgeRow({ fw, compact }: { fw: FriendWeek; compact?: boolean })
 }
 
 /**
- * Friends who haven't kept a week they still can (Sunday, or Monday/Tuesday for last week).
- * A nudge is a gentle push notification: "A friend is thinking of you. How was your week?"
+ * Friends who haven't kept the latest week. A nudge is a gentle push notification
+ * ("A friend is thinking of you. How was your week?"), one per friend per week.
  */
-export function NudgeCard({ notPosted, lastWeek }: { notPosted: FriendWeek[]; lastWeek: boolean }) {
+export function NudgeCard({ notPosted, lastWeek, stillOpen }: {
+  notPosted: FriendWeek[]; lastWeek: boolean; stillOpen: boolean;
+}) {
   if (!notPosted.length) return null;
+  const title = !lastWeek ? 'Haven’t kept their week yet' : stillOpen ? 'Haven’t kept last week yet' : 'Didn’t keep last week';
   return (
     <View style={styles.nudgeCard}>
-      <Text style={type.cardTitle}>{lastWeek ? 'Haven’t kept last week yet' : 'Haven’t kept their week yet'}</Text>
+      <Text style={type.cardTitle}>{title}</Text>
       <Text style={[type.secondary, { marginTop: 4, marginBottom: 8 }]}>
         Nudge your friends to post. It lets them know you care how their week went.
       </Text>
