@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { CalendarDays, Check, Clock, Shuffle, Sparkles } from 'lucide-react-native';
+import { CalendarDays, Check, ChevronRight, Clock, Shuffle, Sparkles } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CalendarView } from '../../components/CalendarView';
@@ -13,6 +13,7 @@ import { RatingChip } from '../../components/WeekRating';
 import {
   aroundLastYear, monthToPick, peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
 } from '../../lib/lookback';
+import { weekInsights } from '../../lib/insights';
 import { invalidateSnippets, keepPastWeek, useArchive, useMonthPicks, usePickMonth } from '../../lib/queries';
 import {
   addDays, currentWeekStart, formatLongDate, formatMonth, formatWeekRange, monthKey, monthName, parseISODate, today,
@@ -108,6 +109,7 @@ export default function Lookback() {
           {view === 'threads' ? (
             <>
               <YearInWeeks weeks={archive.data ?? []} />
+              <GoodWeekPatterns weeks={archive.data ?? []} />
               <Text style={[type.label, { marginTop: 26, marginBottom: 10 }]}>This year</Text>
               {threads.length ? (
                 <Threads threads={threads} />
@@ -383,6 +385,60 @@ function YearInWeeks({ weeks }: { weeks: Week[] }) {
   );
 }
 
+/**
+ * "What makes a good week": patterns from your own rated weeks (who was there, what kind of moments,
+ * your own words), worked out on this phone. Each one opens the weeks behind it.
+ */
+function GoodWeekPatterns({ weeks }: { weeks: Week[] }) {
+  const insights = useMemo(() => weekInsights(weeks), [weeks]);
+  const open = (title: string, weekStarts: string[], note?: string) =>
+    router.push({ pathname: '/weeks', params: { title, ids: weekStarts.join(','), note } });
+
+  return (
+    <Card style={styles.patterns}>
+      <Text style={type.cardTitle}>What makes a good week</Text>
+      {!insights.ready ? (
+        <Text style={[type.small, { marginTop: 8 }]}>
+          Rate {insights.needed === 1 ? 'one more week' : `${insights.needed} more weeks`} and patterns will start to show here.
+        </Text>
+      ) : !insights.patterns.length && !insights.words.length ? (
+        <Text style={[type.small, { marginTop: 8 }]}>No clear patterns yet. Your good weeks are all different, and that’s fine.</Text>
+      ) : (
+        <>
+          {insights.patterns.map((p) => (
+            <Pressable
+              key={p.id}
+              onPress={() => open('Those weeks', p.weekStarts, p.text)}
+              style={({ pressed }) => [styles.pattern, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+            >
+              <Text style={[type.body, { flex: 1 }]}>{p.text}</Text>
+              <ChevronRight size={16} color={colors.ink3} strokeWidth={iconStroke} />
+            </Pressable>
+          ))}
+          {insights.words.length ? (
+            <>
+              <Text style={[type.label, { marginTop: 14, marginBottom: 8 }]}>In your words, about good weeks</Text>
+              <View style={styles.wordRow}>
+                {insights.words.map((w) => (
+                  <Pressable
+                    key={w.word}
+                    onPress={() => open(`“${w.word}”`, w.weekStarts, `Good weeks where you wrote “${w.word}”.`)}
+                    style={({ pressed }) => [styles.word, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text style={styles.wordText}>{w.word}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : null}
+        </>
+      )}
+      <Text style={[type.caption, { marginTop: 14, color: colors.ink3 }]}>Worked out on your phone, from weeks you rated.</Text>
+    </Card>
+  );
+}
+
 const LABEL_W = 34;
 const COL_GAP = 18;
 const CELL_GAP = 4;
@@ -584,6 +640,18 @@ const styles = StyleSheet.create({
   person: { width: 76, alignItems: 'center', gap: 4 },
   personName: { fontSize: 13, color: colors.ink, maxWidth: 76, textAlign: 'center', marginTop: 2 },
   year: { padding: 16 },
+  patterns: { padding: 16, marginTop: 14 },
+  pattern: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  wordRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  word: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.accentSoft },
+  wordText: { fontFamily: type.quote.fontFamily, fontSize: 15, color: colors.accent },
   yearCols: { flexDirection: 'row', gap: COL_GAP, marginTop: 14 },
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: CELL_GAP },
   monthLabel: { width: LABEL_W - CELL_GAP, fontSize: 12, color: colors.ink2, fontWeight: '500' },

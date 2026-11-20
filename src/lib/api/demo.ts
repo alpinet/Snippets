@@ -330,6 +330,10 @@ export class DemoApi implements Api {
       this.db.profiles[ME].displayName = 'Alex';
     }
     await this.save();
+    // Reload so a fresh seed gets the same sample kinds, tags, ratings and reflections as upgraded data.
+    this.db = null;
+    await this.load();
+    await this.save();
   }
 
   private delay<T>(v: T, ms = 120): Promise<T> {

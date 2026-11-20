@@ -1,13 +1,13 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { BackBar } from '../../components/BackBar';
-import { MediaThumb } from '../../components/media';
-import { Card, EmptyState, ErrorNote, Loading, Screen } from '../../components/ui';
+import { EmptyState, ErrorNote, Loading, Screen } from '../../components/ui';
+import { WeekListItem } from '../../components/WeekListItem';
 import { ratingMeta, type WeekRating } from '../../lib/api';
 import { useArchive } from '../../lib/queries';
-import { formatWeekRange, parseISODate, today } from '../../lib/week';
-import { colors, ratingColors, type } from '../../theme';
+import { parseISODate, today } from '../../lib/week';
+import { colors, type } from '../../theme';
 
 /** Every week you rated the same ("Good weeks"), newest first, with what you said made it that way. */
 export default function RatedWeeks() {
@@ -48,26 +48,7 @@ export default function RatedWeeks() {
               </Text>
               <View style={{ gap: 10 }}>
                 {weeks.map((w) => (
-                  <Card
-                    key={w.weekStart}
-                    style={styles.card}
-                    onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: w.weekStart } })}
-                  >
-                    <View style={[styles.bar, { backgroundColor: ratingColors[rating] }]} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={type.cardTitle}>{formatWeekRange(w.weekStart)}</Text>
-                      {w.line ? (
-                        <Text style={[type.quote, { marginTop: 6 }]}>“{w.line}”</Text>
-                      ) : (
-                        <Text style={[type.small, { marginTop: 4 }]}>No words for this one.</Text>
-                      )}
-                      <View style={styles.thumbs}>
-                        {w.snippets.slice(0, 3).map((s) =>
-                          s.media[0] ? <MediaThumb key={s.id} item={s.media[0]} style={styles.thumb} rounded={8} showPlay={false} /> : null,
-                        )}
-                      </View>
-                    </View>
-                  </Card>
+                  <WeekListItem key={w.weekStart} week={w} />
                 ))}
               </View>
             </View>
@@ -78,9 +59,3 @@ export default function RatedWeeks() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { flexDirection: 'row', gap: 12, padding: 14 },
-  bar: { width: 4, borderRadius: 2 },
-  thumbs: { flexDirection: 'row', gap: 4, marginTop: 10 },
-  thumb: { width: 48, height: 48 },
-});

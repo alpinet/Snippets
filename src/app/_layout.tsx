@@ -102,6 +102,7 @@ function Gate() {
           <Stack.Screen name="week/[weekStart]" />
           <Stack.Screen name="thread/[kind]" />
           <Stack.Screen name="rated/[rating]" />
+          <Stack.Screen name="weeks" />
           <Stack.Screen name="friend/[id]" />
           <Stack.Screen name="friends/manage" />
           <Stack.Screen name="backfill" />
