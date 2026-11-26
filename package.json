@@ -61,6 +61,7 @@
   "scripts": {
     "start": "expo start",
     "ios": "expo run:ios",
+    "ios:local": "IOS_PERSONAL_TEAM=1 SENTRY_DISABLE_AUTO_UPLOAD=true expo run:ios",
     "android": "expo run:android",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",

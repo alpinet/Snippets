@@ -19,6 +19,8 @@ const variant = {
 // Push Notifications. IOS_PERSONAL_TEAM=1 drops both entitlements so `expo run:ios --device`
 // works; Apple sign-in and push won't work in that build. Never set it for EAS builds.
 const PERSONAL_TEAM = process.env.IOS_PERSONAL_TEAM === '1';
+// Your personal team, so prebuild keeps signing set up and Xcode doesn't ask for a team.
+const LOCAL_TEAM_ID = process.env.APPLE_TEAM_ID ?? '2FGUT6ZXHH';
 
 const withoutPaidEntitlements: ConfigPlugin = (config) =>
   withEntitlementsPlist(config, (cfg) => {
@@ -192,7 +194,7 @@ const withVariant = ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     ...base.ios,
     bundleIdentifier: variant.id,
-    ...(PERSONAL_TEAM ? { usesAppleSignIn: false } : null),
+    ...(PERSONAL_TEAM ? { usesAppleSignIn: false, appleTeamId: LOCAL_TEAM_ID } : null),
     ...(SITE_HOST ? { associatedDomains: [`applinks:${SITE_HOST}`] } : null),
   },
   android: {

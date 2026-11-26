@@ -2,10 +2,11 @@ import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { ChevronRight } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Avatar, Card, Hairline, Screen, ScreenHeader, SectionLabel, TextButton } from '../../components/ui';
 import { api, demoApi, type Settings } from '../../lib/api';
+import { hasMyPhotos } from '../../lib/api/demo';
 import { links } from '../../lib/config';
 import { exportArchive } from '../../lib/exportArchive';
 import { shareInvite } from '../../lib/invite';
@@ -153,7 +154,7 @@ function Item({ label, value, onPress }: { label: string; value?: string; onPres
 
 function Toggle({ label, hint, value, onChange }: { label: string; hint?: string; value?: boolean; onChange: (v: boolean) => void }) {
   return (
-    <View style={styles.item}>
+    <Pressable style={styles.item} onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: !!value }}>
       <View style={{ flex: 1 }}>
         <Text style={[type.body, { fontSize: 17 }]}>{label}</Text>
         {hint ? <Text style={[type.small, { marginTop: 2 }]}>{hint}</Text> : null}
@@ -164,12 +165,21 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint?: string
         trackColor={{ true: colors.accent, false: colors.fill }}
         ios_backgroundColor={colors.fill}
       />
-    </View>
+    </Pressable>
   );
 }
 
 function DemoTools(): ReactNode {
   const [sunday, setSunday] = useState(isSunday());
+  const [mine, setMine] = useState(false);
+  useEffect(() => {
+    demoApi?.photoSet().then((s) => setMine(s === 'mine'));
+  }, []);
+  const switchSet = async (v: boolean) => {
+    setMine(v);
+    await demoApi!.reset(v ? 'mine' : 'sample');
+    queryClient.invalidateQueries();
+  };
   const togglePretendSunday = (v: boolean) => {
     if (v) {
       const sundayNoon = parseISODate(addDays(currentWeekStart(), 6));
@@ -189,6 +199,12 @@ function DemoTools(): ReactNode {
           No backend is configured, so the app is running on local sample data. Set EXPO_PUBLIC_SUPABASE_URL to go live.
         </Text>
         <Toggle label="Pretend it’s Sunday" value={sunday} onChange={togglePretendSunday} />
+        {hasMyPhotos() ? (
+          <>
+            <Hairline style={styles.sep} />
+            <Toggle label="Use my photos" value={mine} onChange={switchSet} />
+          </>
+        ) : null}
         <Hairline style={styles.sep} />
         <Item
           label="Reset sample data"

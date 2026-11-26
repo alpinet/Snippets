@@ -11,6 +11,7 @@ import {
   type MomentKind, type MonthPicks, type Profile, type ReactionKind, type ReportTarget, type Session, type Settings,
   type Snippet, type SnippetInput, type Visibility, type Week, type WeekRating, type WeekReflection, type WeekStatus,
 } from './types';
+import { MINE_PREFIX, myManifest, resolveMine } from './myPhotos';
 
 const KEY = 'snippets-demo-v1';
 const ME = 'me';
@@ -24,7 +25,11 @@ type DSnippet = {
   tagged?: string[];
 };
 type DNote = LookbackNote & { userId: string };
+export type PhotoSet = 'sample' | 'mine';
+
 type DB = {
+  /** Which sample data this is: stock photos, or your own from assets/demo-mine. */
+  photoSet?: PhotoSet;
   session: { userId: string; email: string | null } | null;
   profiles: Record<string, DProfile>;
   weeks: DWeek[];
@@ -235,6 +240,73 @@ function seed(): DB {
   return db;
 }
 
+/** Your own moments in place of the sample ones; friends' weeks stay as sampled. Null without a manifest. */
+function seedMine(): DB | null {
+  const m = myManifest();
+  if (!m) return null;
+  const db = seed();
+  const t = today();
+  const cw = currentWeekStart();
+  db.photoSet = 'mine';
+  db.snippets = db.snippets.filter((s) => s.userId !== ME);
+  const kept = new Set(db.snippets.map((s) => s.id));
+  db.reactions = db.reactions.filter((r) => kept.has(r.snippetId));
+  db.comments = db.comments.filter((c) => kept.has(c.snippetId));
+  db.weeks = db.weeks.filter((w) => w.userId !== ME);
+  db.weekLines = db.weekLines.filter((l) => l.userId !== ME);
+  db.notes = db.notes.filter((n) => n.userId !== ME);
+  db.monthPicks = [];
+  db.profiles[ME] = { id: ME, username: m.profile.username, displayName: m.profile.displayName, avatarUri: null };
+  for (const p of m.people) {
+    db.profiles[p.id] = { id: p.id, username: null, displayName: p.displayName, avatarUri: null };
+    db.friendships.push({ id: `f-${p.id}`, requester: ME, recipient: p.id, status: 'accepted' });
+  }
+
+  for (const x of m.moments) {
+    if (x.date > t) continue;
+    const ws = weekStartOf(x.date);
+    if (!db.weeks.some((w) => w.userId === ME && w.weekStart === ws)) {
+      const draft = ws === cw;
+      db.weeks.push({ userId: ME, weekStart: ws, status: draft ? 'draft' : 'published', publishedAt: draft ? null : `${addDays(ws, 6)}T19:00:00Z` });
+    }
+    db.snippets.push({
+      id: uid(), userId: ME, weekStart: ws, happenedOn: x.date, title: x.title, reflection: x.reflection,
+      visibility: x.private ? 'private' : 'friends', kind: x.kind, createdAt: `${x.date}T12:00:00Z`,
+      tagged: x.tagged.filter((id) => db.profiles[id]),
+      media: x.photos.map((ph) => ({
+        id: uid(), kind: 'image', url: `${MINE_PREFIX}${ph.file}`, thumbUrl: null, cacheKey: `mine-${ph.file}`,
+        width: ph.width, height: ph.height, durationMs: null,
+      })),
+    });
+  }
+  for (const w of m.weeks) {
+    const ws = weekStartOf(w.date);
+    if (ws >= cw || !db.weeks.some((x) => x.userId === ME && x.weekStart === ws)) continue;
+    db.weekLines.push({ userId: ME, weekStart: ws, line: w.line, rating: w.rating });
+  }
+  const mine = db.snippets.filter((s) => s.userId === ME);
+  const byTitle = (title: string) => mine.find((s) => s.title === title);
+  for (const n of m.notes) {
+    const s = byTitle(n.title);
+    if (!s) continue;
+    const writtenOn = addDays(s.happenedOn, n.daysAfter) > t ? t : addDays(s.happenedOn, n.daysAfter);
+    db.notes.push({ id: uid(), snippetId: s.id, userId: ME, body: n.body, writtenOn, createdAt: `${writtenOn}T21:00:00Z` });
+  }
+  for (const title of m.picks) {
+    const s = byTitle(title);
+    if (s) db.monthPicks.push({ userId: ME, month: monthKey(s.happenedOn), snippetId: s.id });
+  }
+  // A few friends react to your shared moments, so they don't look ignored.
+  mine.filter((s) => s.visibility === 'friends' && s.weekStart < cw).forEach((s, i) => {
+    if (i % 2 === 0) db.reactions.push({ snippetId: s.id, userId: ['sarah', 'mike', 'jess', 'priya'][i % 4], kind: 'heart' });
+  });
+  db.kindsSeeded = db.tagsSeeded = db.ratingsSeeded = db.reflectionsSeeded = true;
+  return db;
+}
+
+/** True when assets/demo-mine has your photos and moments, so the "My photos" set can be used. */
+export const hasMyPhotos = () => myManifest() !== null;
+
 export class DemoApi implements Api {
   readonly mode = 'demo' as const;
   private db: DB | null = null;
@@ -321,12 +393,17 @@ export class DemoApi implements Api {
     if (this.db) await AsyncStorage.setItem(KEY, JSON.stringify(this.db)).catch(() => {});
   }
 
-  /** Dev helper: wipe demo data back to the seed. */
-  async reset() {
+  /** Which sample data is loaded. */
+  async photoSet(): Promise<PhotoSet> {
+    return (await this.load()).photoSet ?? 'sample';
+  }
+
+  /** Dev helper: wipe demo data back to the seed (the same set unless another is given). */
+  async reset(set: PhotoSet = this.db?.photoSet ?? 'sample') {
     const session = (await this.load()).session;
-    this.db = seed();
+    this.db = (set === 'mine' ? seedMine() : null) ?? seed();
     this.db.session = session;
-    if (session) {
+    if (session && this.db.photoSet !== 'mine') {
       this.db.profiles[ME].username = 'alex';
       this.db.profiles[ME].displayName = 'Alex';
     }
@@ -350,7 +427,8 @@ export class DemoApi implements Api {
     const db = this.db!;
     return {
       id: s.id, userId: s.userId, weekStart: s.weekStart, happenedOn: s.happenedOn, title: s.title,
-      reflection: s.reflection, visibility: s.visibility, kind: s.kind ?? null, createdAt: s.createdAt, media: s.media,
+      reflection: s.reflection, visibility: s.visibility, kind: s.kind ?? null, createdAt: s.createdAt,
+      media: s.media.map((m) => (m.url.startsWith(MINE_PREFIX) ? { ...m, url: resolveMine(m.url) } : m)),
       tagged: (s.tagged ?? []).filter((id) => db.profiles[id]).map((id) => this.profile(id)),
       // Looking-back notes are owner-only: other people's moments never carry them.
       notes: s.userId !== ME ? [] : db.notes
