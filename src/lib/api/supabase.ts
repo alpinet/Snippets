@@ -408,7 +408,7 @@ export class SupabaseApi implements Api {
       title: input.title.trim(),
       reflection: input.reflection.trim(),
       visibility: input.visibility,
-      kind: input.kind ?? null,
+      kind: input.kind?.trim() || null,
     };
 
     if (isNew) {

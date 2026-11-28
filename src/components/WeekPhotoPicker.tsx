@@ -18,8 +18,10 @@ const GAP = 3;
  * with earlier weeks a tap away. "All photos" falls back to the system picker.
  * Mount it fresh for each opening (give it a new `key`) so selection starts empty.
  */
-export function WeekPhotoPicker({ visible, weekStart, limit, onDone, onClose, onBrowseAll }: {
-  visible: boolean;
+export function WeekPhotoPicker({ visible = true, inline = false, weekStart, limit, onDone, onClose, onBrowseAll }: {
+  visible?: boolean;
+  /** Render in place (the first step of a new moment) instead of as a sheet. */
+  inline?: boolean;
   weekStart: ISODate;
   limit: number;
   onDone: (media: LocalMedia[], takenOn: ISODate) => void;
@@ -80,9 +82,8 @@ export function WeekPhotoPicker({ visible, weekStart, limit, onDone, onClose, on
 
   const dayLabel = (d: ISODate) => (d === t ? 'Today' : d === addDays(t, -1) ? 'Yesterday' : formatDayLong(d).split(',')[0]);
 
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.sheet, { paddingBottom: insets.bottom }]}>
+  const body = (
+      <View style={[styles.sheet, { paddingBottom: inline ? 0 : insets.bottom }]}>
         <View style={styles.bar}>
           <TextButton title="Cancel" color={colors.ink2} onPress={onClose} style={{ width: 88 }} />
           <View style={{ alignItems: 'center' }}>
@@ -181,6 +182,11 @@ export function WeekPhotoPicker({ visible, weekStart, limit, onDone, onClose, on
           </View>
         ) : null}
       </View>
+  );
+  if (inline) return body;
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      {body}
     </Modal>
   );
 }

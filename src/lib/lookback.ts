@@ -1,19 +1,30 @@
 // Lookback rituals, as plain functions over your archive. No counts to beat, no streaks.
 import {
-  MOMENT_KINDS, type MomentKind, type MonthPicks, type Profile, type Snippet, type Week, type WeekRating,
+  MOMENT_KINDS, kindThread, type MomentKind, type MonthPicks, type Profile, type Snippet, type Week, type WeekRating,
 } from './api/types';
 import { addDays, dayIndex, monthKey, parseISODate, toISODate, weekStartOf, type ISODate } from './week';
 
 export type Thread = { kind: MomentKind; title: string; snippets: Snippet[] };
 
-/** "Your firsts this year", "Small joys this year"… one per kind you've used this year, newest moments first. */
+/**
+ * "Your firsts this year", "Small joys this year"… one per kind you've used this year, newest moments first.
+ * Built-in kinds come first in their usual order, then your own kinds, the most used first.
+ */
 export function threadsForYear(snippets: Snippet[], year: number): Thread[] {
-  const thisYear = snippets.filter((s) => s.kind && parseISODate(s.happenedOn).getFullYear() === year);
-  return MOMENT_KINDS.map(({ kind, thread }) => ({
+  const thisYear = snippets
+    .filter((s) => s.kind && parseISODate(s.happenedOn).getFullYear() === year)
+    .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn));
+  const thread = (kind: MomentKind): Thread => ({
     kind,
-    title: `${thread} this year`,
-    snippets: thisYear.filter((s) => s.kind === kind).sort((a, b) => b.happenedOn.localeCompare(a.happenedOn)),
-  })).filter((t) => t.snippets.length > 0);
+    title: `${kindThread(kind)} this year`,
+    snippets: thisYear.filter((s) => s.kind === kind),
+  });
+  const builtins = MOMENT_KINDS.map(({ kind }) => thread(kind));
+  const custom = [...new Set(thisYear.map((s) => s.kind!))]
+    .filter((k) => !MOMENT_KINDS.some((m) => m.kind === k))
+    .map(thread)
+    .sort((a, b) => b.snippets.length - a.snippets.length);
+  return [...builtins, ...custom].filter((t) => t.snippets.length > 0);
 }
 
 export type PersonThread = { person: Profile; snippets: Snippet[] };

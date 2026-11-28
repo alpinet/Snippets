@@ -1,17 +1,19 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Check, ImagePlus, Lock, Shuffle, Users } from 'lucide-react-native';
+import { ImagePlus, Lock, Shuffle, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionSheetIOS, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Combo } from '../../components/Combo';
 import { MediaThumb } from '../../components/media';
 import { WeekPhotoPicker } from '../../components/WeekPhotoPicker';
 import { Avatar, PrimaryButton, TextButton } from '../../components/ui';
 import {
-  MOMENT_KINDS, api, type DraftMedia, type MediaItem, type MomentKind, type Visibility,
+  MOMENT_KINDS, api, kindLabel, kindPrompt as promptForKind, normalizeKind, type DraftMedia, type MediaItem, type MomentKind,
+  type Visibility,
 } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { pickMedia, type PickResult } from '../../lib/media';
@@ -76,11 +78,14 @@ export default function EditSnippet() {
   const [fromPhoto, setFromPhoto] = useState<{ movedFrom?: ISODate; full?: ISODate; offer?: ISODate } | null>(null);
   const friends = useFriends();
   const archive = useArchive();
-  // Kinds you reach for most come first; the rest are a sideways scroll away.
+  // Built-in kinds and your own, the ones you reach for most first.
   const kinds = useMemo(() => {
     const used = new Map<MomentKind, number>();
     for (const w of archive.data ?? []) for (const x of w.snippets) if (x.kind) used.set(x.kind, (used.get(x.kind) ?? 0) + 1);
-    return [...MOMENT_KINDS].sort((a, b) => (used.get(b.kind) ?? 0) - (used.get(a.kind) ?? 0));
+    const all = [...new Set<MomentKind>([...MOMENT_KINDS.map((m) => m.kind), ...used.keys()])];
+    return all
+      .sort((a, b) => (used.get(b) ?? 0) - (used.get(a) ?? 0))
+      .map((k) => ({ id: k, label: kindLabel(k)! }));
   }, [archive.data]);
   const [progress, setProgress] = useState<number | null>(null);
   const hydrated = useRef(false);
@@ -103,22 +108,24 @@ export default function EditSnippet() {
     setTagged((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
-  function chooseKind(next: MomentKind) {
+  function chooseKind(next: MomentKind | null) {
     dirty.current = true;
     const k = kind === next ? null : next;
     setKind(k);
     // Only steer the question while nothing is written yet; never pull it out from under someone mid-thought.
-    if (!reflection.trim()) setKindPrompt(k ? MOMENT_KINDS.find((m) => m.kind === k)!.prompt : null);
+    if (!reflection.trim()) setKindPrompt(promptForKind(k));
   }
 
-  // New moment: go straight to the camera roll (step 1).
-  // Wait for the modal to finish presenting; iOS drops a picker presented mid-transition.
-  useEffect(() => {
-    if (isEdit) return;
-    const t = setTimeout(addMedia, 550);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // The kind and people fields open a list below them; scroll them near the top so it isn't under the keyboard.
+  const scroller = useRef<ScrollView>(null);
+  const fieldY = useRef<{ kind?: number; people?: number }>({});
+  const scrollToField = (f: 'kind' | 'people') => {
+    const y = fieldY.current[f];
+    if (y != null) setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, y - 44), animated: true }), 50);
+  };
+
+  // A new moment starts with your photos from the week (step 1); the form comes once you've picked.
+  const [step, setStep] = useState<'pick' | 'form'>(isEdit ? 'form' : 'pick');
 
   // Adding photos starts from this week's camera roll, laid out by day; "All photos" opens the system picker.
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -126,6 +133,11 @@ export default function EditSnippet() {
   function addMedia() {
     setPickerKey((k) => k + 1);
     setPickerOpen(true);
+  }
+
+  async function browseAllFirst() {
+    const res = await pickMedia(MAX_MEDIA);
+    if (res) await applyPicked(res);
   }
 
   function browseAll() {
@@ -140,11 +152,12 @@ export default function EditSnippet() {
   async function applyPicked(res: PickResult) {
     if (!res.media.length) return;
     dirty.current = true;
-    const first = media.length === 0;
+    setStep('form');
     setMedia((prev) => [...prev, ...res.media].slice(0, MAX_MEDIA));
-    // The first photo dates the moment: you know what happened from the photo, not the calendar.
+    // The photo dates the moment: you know what happened from the photo, not the calendar.
+    // The first dated photo decides; later ones don't move a day that's already set.
     const taken = res.takenOn;
-    if (isEdit || !first || !taken || taken > t) return;
+    if (isEdit || fromPhoto || !taken || taken > t) return;
     const photoWeek = weekStartOf(taken);
     if (photoWeek === weekStart) {
       setHappenedOn(taken);
@@ -259,6 +272,19 @@ export default function EditSnippet() {
     ? progress !== null && progress < 1 ? `Saving ${Math.round(progress * 100)}%` : 'Saving…'
     : 'Save';
 
+  if (step === 'pick') {
+    return (
+      <WeekPhotoPicker
+        inline
+        weekStart={weekStart}
+        limit={MAX_MEDIA}
+        onClose={() => router.back()}
+        onBrowseAll={browseAllFirst}
+        onDone={(picked, takenOn) => applyPicked({ media: picked, takenOn })}
+      />
+    );
+  }
+
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <WeekPhotoPicker
@@ -279,7 +305,7 @@ export default function EditSnippet() {
         <View style={{ width: 52 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: gutter, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} contentContainerStyle={{ padding: gutter, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
         {fromPhoto?.movedFrom ? (
           <View style={styles.note}>
             <Text style={[type.small, { flex: 1, color: colors.ink }]}>
@@ -322,67 +348,36 @@ export default function EditSnippet() {
         </Text>
 
         <Text style={[type.label, styles.label]}>What kind of moment? <Text style={{ color: colors.ink3, fontWeight: '400' }}>Optional</Text></Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.kindScroll}
-          contentContainerStyle={styles.kinds}
-          keyboardShouldPersistTaps="handled"
-        >
-          {kinds.map((k) => {
-            const selected = kind === k.kind;
-            return (
-              <Pressable
-                key={k.kind}
-                onPress={() => chooseKind(k.kind)}
-                style={({ pressed }) => [styles.kind, selected && styles.kindSelected, pressed && { opacity: 0.8 }]}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-              >
-                <Text style={[styles.kindText, selected && { color: colors.accent }]}>{k.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <View onLayout={(e) => (fieldY.current.kind = e.nativeEvent.layout.y)}>
+        <Combo
+          onFocus={() => scrollToField('kind')}
+          options={kinds}
+          selected={kind ? [kind] : []}
+          onToggle={(k) => chooseKind(k)}
+          onCreate={(text) => chooseKind(normalizeKind(text, kinds.map((k) => k.id)))}
+          placeholder="Small joy, First time, or your own…"
+          accessibilityLabel="What kind of moment"
+        />
+        </View>
 
         {friends.data?.length ? (
           <>
             <Text style={[type.label, styles.label]}>
               Who was there? <Text style={{ color: colors.ink3, fontWeight: '400' }}>Optional</Text>
             </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.kindScroll}
-              contentContainerStyle={styles.people}
-              keyboardShouldPersistTaps="handled"
-            >
-              {friends.data.map((f) => {
-                const on = tagged.includes(f.id);
-                return (
-                  <Pressable
-                    key={f.id}
-                    onPress={() => toggleTag(f.id)}
-                    style={({ pressed }) => [styles.person, pressed && { opacity: 0.7 }]}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={`${f.displayName} was there`}
-                  >
-                    <View style={[styles.ring, on && styles.ringOn]}>
-                      <Avatar name={f.displayName} url={f.avatarUrl} size={44} />
-                      {on ? (
-                        <View style={styles.tick}>
-                          <Check size={11} color={colors.accentInk} strokeWidth={3} />
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text style={[styles.personName, on && { color: colors.accent }]} numberOfLines={1}>
-                      {f.displayName}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            <View onLayout={(e) => (fieldY.current.people = e.nativeEvent.layout.y)}>
+            <Combo
+              onFocus={() => scrollToField('people')}
+              multiple
+              options={friends.data.map((f) => ({
+                id: f.id, label: f.displayName, leading: <Avatar name={f.displayName} url={f.avatarUrl} size={24} />,
+              }))}
+              selected={tagged}
+              onToggle={toggleTag}
+              placeholder="Search your friends"
+              accessibilityLabel="Who was there"
+            />
+            </View>
             {tagged.length && visibility === 'private' ? (
               <Text style={[type.small, { marginTop: 6 }]}>Just for you, so they won’t see it.</Text>
             ) : null}
@@ -555,26 +550,6 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 120, lineHeight: 22 },
   promptRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  kindScroll: { marginHorizontal: -gutter },
-  kinds: { flexDirection: 'row', gap: 8, paddingHorizontal: gutter },
-  people: { flexDirection: 'row', gap: 14, paddingHorizontal: gutter },
-  person: { width: 56, alignItems: 'center', gap: 5 },
-  personName: { fontSize: 12, color: colors.ink2, maxWidth: 56, textAlign: 'center' },
-  ring: { padding: 2, borderRadius: 26, borderWidth: 2, borderColor: 'transparent' },
-  ringOn: { borderColor: colors.accent },
-  tick: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.accent,
-    borderWidth: 2,
-    borderColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   note: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -585,16 +560,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 14,
   },
-  kind: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairlineStrong,
-  },
-  kindSelected: { borderColor: colors.accent, borderWidth: 1.25, backgroundColor: colors.accentSoft },
-  kindText: { fontSize: 15, color: colors.ink2 },
   footer: {
     paddingHorizontal: gutter,
     paddingTop: 12,

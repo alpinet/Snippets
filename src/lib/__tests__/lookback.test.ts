@@ -1,5 +1,5 @@
 import { DemoApi } from '../api/demo';
-import type { LocalMedia, Snippet } from '../api/types';
+import { kindLabel, normalizeKind, type LocalMedia, type Snippet } from '../api/types';
 import {
   aroundLastYear, lastSundayOfMonth, monthToPick, noteAge, peopleForYear, threadsForYear, yearInWeeks,
 } from '../lookback';
@@ -49,7 +49,29 @@ test('a moment can optionally be marked with a kind', async () => {
   expect(plain.kind).toBeNull();
   const first = await api.saveSnippet({ ...base, id: plain.id, kind: 'first_time' });
   expect(first.kind).toBe('first_time');
-  await expect(api.saveSnippet({ ...base, id: plain.id, kind: 'best_ever' as never })).rejects.toThrow('kind of moment');
+  // Your own kinds are kept as you wrote them (trimmed); they just can't run long.
+  const own = await api.saveSnippet({ ...base, id: plain.id, kind: '  Climbing ' });
+  expect(own.kind).toBe('Climbing');
+  await expect(api.saveSnippet({ ...base, id: plain.id, kind: 'x'.repeat(31) })).rejects.toThrow('30 characters');
+});
+
+test('typed kinds match a built-in label or one of yours before making a new one', () => {
+  expect(normalizeKind('small JOY')).toBe('small_joy');
+  expect(normalizeKind('climbing', ['Climbing'])).toBe('Climbing');
+  expect(normalizeKind('  night   swims ')).toBe('Night swims');
+  expect(normalizeKind('   ')).toBeNull();
+  expect(kindLabel('first_time')).toBe('First time');
+  expect(kindLabel('Climbing')).toBe('Climbing');
+});
+
+test('your own kinds get Lookback threads after the built-in ones', async () => {
+  const base = { weekStart: currentWeekStart(), happenedOn: today(), title: 'k', reflection: '', visibility: 'private' as const, media: [photo()] };
+  await api.saveSnippet({ ...base, kind: 'Climbing' });
+  const all = (await api.myArchive()).flatMap((w) => w.snippets);
+  const threads = threadsForYear(all, Number(today().slice(0, 4)));
+  const climbing = threads.find((t) => t.kind === 'Climbing')!;
+  expect(climbing.title).toBe('Climbing this year');
+  expect(threads.indexOf(climbing)).toBe(threads.length - 1);
 });
 
 // Looking-back notes ---------------------------------------------------------

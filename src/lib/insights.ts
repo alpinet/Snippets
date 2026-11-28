@@ -1,6 +1,6 @@
 // "What makes a good week": plain patterns over your own rated weeks, worked out on the device.
 // No AI, no scores: a sentence is only shown when the difference is clear and there's enough to back it.
-import { MOMENT_KINDS, type MomentKind, type Week } from './api/types';
+import { kindLabel, type MomentKind, type Week } from './api/types';
 import { addDays } from './week';
 
 export type Insight = { id: string; text: string; weekStarts: string[] };
@@ -43,7 +43,7 @@ function words(text: string): Set<string> {
 
 const share = (n: number, of: number) => (of ? n / of : 0);
 const list = (weeks: Week[]) => weeks.map((w) => w.weekStart).sort((a, b) => b.localeCompare(a));
-const kindPhrase = (k: MomentKind) => `“${MOMENT_KINDS.find((m) => m.kind === k)!.label}” moments`;
+const kindPhrase = (k: MomentKind) => `“${kindLabel(k)}” moments`;
 
 export function weekInsights(all: Week[]): WeekInsights {
   const rated = all.filter((w) => w.status !== 'draft' && w.rating);
@@ -75,7 +75,10 @@ export function weekInsights(all: Week[]): WeekInsights {
     );
   }
   // What kind of moments.
-  for (const { kind } of MOMENT_KINDS) {
+  // Built-in or your own: every kind you used in a rated week.
+  const kinds = new Set<MomentKind>();
+  for (const w of rated) for (const s of w.snippets) if (s.kind) kinds.add(s.kind);
+  for (const kind of kinds) {
     consider(
       `kind-${kind}`,
       (w) => w.snippets.some((s) => s.kind === kind),

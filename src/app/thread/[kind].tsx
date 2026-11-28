@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { BackBar } from '../../components/BackBar';
 import { MediaThumb } from '../../components/media';
 import { Card, EmptyState, ErrorNote, Loading, Screen } from '../../components/ui';
-import { MOMENT_KINDS, isMomentKind } from '../../lib/api';
+import { isMomentKind, kindThread } from '../../lib/api';
 import { useArchive } from '../../lib/queries';
 import { formatLongDate, parseISODate, today } from '../../lib/week';
 import { colors, type } from '../../theme';
@@ -14,7 +14,6 @@ export default function ThreadScreen() {
   // kind is a moment kind, or "with" plus a person: every moment you tagged them in.
   const { kind, person } = useLocalSearchParams<{ kind: string; person?: string }>();
   const archive = useArchive();
-  const meta = MOMENT_KINDS.find((m) => m.kind === kind);
   const withPerson = kind === 'with' && person
     ? (archive.data ?? []).flatMap((w) => w.snippets).flatMap((s) => s.tagged).find((p) => p.id === person)
     : undefined;
@@ -37,7 +36,7 @@ export default function ThreadScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BackBar title={withPerson ? `With ${withPerson.displayName}` : meta?.thread} />
+      <BackBar title={withPerson ? `With ${withPerson.displayName}` : isMomentKind(kind) ? kindThread(kind) : undefined} />
       <Screen contentStyle={{ paddingTop: 8 }}>
         {archive.isLoading ? (
           <Loading />

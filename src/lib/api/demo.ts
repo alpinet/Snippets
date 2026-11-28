@@ -612,7 +612,9 @@ export class DemoApi implements Api {
     if (input.visibility !== 'private' && input.visibility !== 'friends') {
       throw new Error('Choose who this moment is for');
     }
-    if (input.kind != null && !isMomentKind(input.kind)) throw new Error('That isn’t a kind of moment');
+    if (input.kind != null && input.kind !== '' && !isMomentKind(input.kind)) {
+      throw new Error('Keep the kind of moment to 30 characters');
+    }
     const tagged = input.taggedIds ? [...new Set(input.taggedIds)] : undefined;
     if (tagged?.some((id) => !this.friendIds().includes(id))) throw new Error('You can only tag friends');
     if (tagged && tagged.length > 12) throw new Error('A moment can tag up to 12 friends');
@@ -633,7 +635,8 @@ export class DemoApi implements Api {
     s.title = input.title.trim();
     s.reflection = input.reflection.trim();
     s.visibility = input.visibility;
-    s.kind = input.kind ?? null;
+    // Mirrors snippets_kind_check: a built-in key or your own kind, trimmed, up to 30 characters.
+    s.kind = isMomentKind(input.kind) ? input.kind.trim() : null;
     if (tagged) s.tagged = tagged;
     s.media = input.media.map((m) =>
       m.local

@@ -190,7 +190,7 @@ function MomentCard({ snippet, onPress }: { snippet: Snippet; onPress: () => voi
       <View style={{ flex: 1, paddingRight: 12 }}>
         <Text style={type.cardTitle} numberOfLines={2}>{snippet.title || 'Untitled moment'}</Text>
         {snippet.reflection ? (
-          <Text style={[type.preview, { marginTop: 3 }]} numberOfLines={1}>
+          <Text style={[type.preview, styles.reflection]} numberOfLines={3}>
             {snippet.reflection}
           </Text>
         ) : null}
@@ -232,8 +232,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     minWidth: 40,
   },
-  moment: { flexDirection: 'row', alignItems: 'center', padding: 14, paddingLeft: 16 },
+  moment: { flexDirection: 'row', alignItems: 'flex-start', padding: 14, paddingLeft: 16 },
   thumb: { width: 64, height: 64 },
+  // Up to three tight lines, so a thought reads as a thought rather than a few cut-off words.
+  reflection: { marginTop: 3, fontSize: 15, lineHeight: 19 },
   audience: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
   audienceText: { fontSize: 12, color: colors.ink2 },
   addText: { color: colors.accent, fontSize: 17, fontWeight: '500' },

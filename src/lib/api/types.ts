@@ -40,11 +40,17 @@ export type Comment = {
 /** Every moment is explicitly kept for yourself or shared with friends. There is no default. */
 export type Visibility = 'private' | 'friends';
 
-/** Optional: what kind of moment this was. Lets Lookback gather threads ("Your firsts this year"). */
-export type MomentKind =
+/** The kinds Snippets suggests. Each has its own question and Lookback thread. */
+export type BuiltinKind =
   | 'small_joy' | 'first_time' | 'proud_of' | 'hard_but_worth_it' | 'people'
   | 'adventure' | 'made_something' | 'grateful' | 'funny' | 'quiet';
-export const MOMENT_KINDS: { kind: MomentKind; label: string; prompt: string; thread: string }[] = [
+/**
+ * Optional: what kind of moment this was. Lets Lookback gather threads ("Your firsts this year").
+ * Either a built-in key ("small_joy") or one you made up, stored as you wrote it ("Climbing").
+ */
+export type MomentKind = BuiltinKind | (string & {});
+export const MAX_KIND_LENGTH = 30;
+export const MOMENT_KINDS: { kind: BuiltinKind; label: string; prompt: string; thread: string }[] = [
   { kind: 'small_joy', label: 'Small joy', prompt: 'What made this small thing feel good?', thread: 'Small joys' },
   { kind: 'first_time', label: 'First time', prompt: 'What was new for you here?', thread: 'Your firsts' },
   { kind: 'people', label: 'People', prompt: 'What do you appreciate about them?', thread: 'Your people' },
@@ -56,8 +62,30 @@ export const MOMENT_KINDS: { kind: MomentKind; label: string; prompt: string; th
   { kind: 'quiet', label: 'Quiet moment', prompt: 'What did the quiet give you?', thread: 'Quiet moments' },
   { kind: 'hard_but_worth_it', label: 'Hard but worth it', prompt: 'What made it worth it?', thread: 'Hard but worth it' },
 ];
-export const isMomentKind = (k: unknown): k is MomentKind => MOMENT_KINDS.some((m) => m.kind === k);
-export const kindLabel = (k: MomentKind | null) => (k ? MOMENT_KINDS.find((m) => m.kind === k)?.label ?? null : null);
+const builtin = (k: unknown) => MOMENT_KINDS.find((m) => m.kind === k);
+export const isBuiltinKind = (k: unknown): k is BuiltinKind => !!builtin(k);
+/** Any non-empty kind up to 30 characters, built-in or your own. */
+export const isMomentKind = (k: unknown): k is MomentKind =>
+  typeof k === 'string' && k.trim().length > 0 && k.trim().length <= MAX_KIND_LENGTH;
+export const kindLabel = (k: MomentKind | null | undefined) => (k ? builtin(k)?.label ?? k : null);
+/** The thread's name in Lookback: "Your firsts", or your own kind as you wrote it. */
+export const kindThread = (k: MomentKind) => builtin(k)?.thread ?? k;
+/** The question a kind asks; your own kinds keep the general questions. */
+export const kindPrompt = (k: MomentKind | null) => (k ? builtin(k)?.prompt ?? null : null);
+
+/**
+ * Turn typed text into a kind: a built-in when it matches one's label ("small joy" → small_joy),
+ * an existing kind of yours when it matches ignoring case, otherwise the text itself, tidied.
+ */
+export function normalizeKind(text: string, yours: MomentKind[] = []): MomentKind | null {
+  const t = text.trim().replace(/\s+/g, ' ').slice(0, MAX_KIND_LENGTH);
+  if (!t) return null;
+  const low = t.toLowerCase();
+  const b = MOMENT_KINDS.find((m) => m.label.toLowerCase() === low || m.kind === low.replace(/ /g, '_'));
+  if (b) return b.kind;
+  // A new kind starts with a capital, like the built-in labels ("night swims" → "Night swims").
+  return yours.find((k) => !isBuiltinKind(k) && k.toLowerCase() === low) ?? t[0].toUpperCase() + t.slice(1);
+}
 
 /** A dated note added to a past moment later ("A year later, I still think about this"). Only ever the owner's. */
 export type LookbackNote = {
