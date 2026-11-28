@@ -8,12 +8,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaThumb } from '../../components/media';
+import { WeekPhotoPicker } from '../../components/WeekPhotoPicker';
 import { Avatar, PrimaryButton, TextButton } from '../../components/ui';
 import {
   MOMENT_KINDS, api, type DraftMedia, type MediaItem, type MomentKind, type Visibility,
 } from '../../lib/api';
 import { track } from '../../lib/analytics';
-import { pickMedia } from '../../lib/media';
+import { pickMedia, type PickResult } from '../../lib/media';
 import { useOnline } from '../../lib/useOnline';
 import { invalidateSnippets, useArchive, useFriends, useMyWeek } from '../../lib/queries';
 import {
@@ -119,9 +120,25 @@ export default function EditSnippet() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function addMedia() {
-    const res = await pickMedia(MAX_MEDIA - media.length);
-    if (!res?.media.length) return;
+  // Adding photos starts from this week's camera roll, laid out by day; "All photos" opens the system picker.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerKey, setPickerKey] = useState(0);
+  function addMedia() {
+    setPickerKey((k) => k + 1);
+    setPickerOpen(true);
+  }
+
+  function browseAll() {
+    setPickerOpen(false);
+    // Let the sheet finish closing first; iOS drops a picker presented mid-dismissal.
+    setTimeout(async () => {
+      const res = await pickMedia(MAX_MEDIA - media.length);
+      if (res) await applyPicked(res);
+    }, 600);
+  }
+
+  async function applyPicked(res: PickResult) {
+    if (!res.media.length) return;
     dirty.current = true;
     const first = media.length === 0;
     setMedia((prev) => [...prev, ...res.media].slice(0, MAX_MEDIA));
@@ -244,6 +261,18 @@ export default function EditSnippet() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <WeekPhotoPicker
+        key={pickerKey}
+        visible={pickerOpen}
+        weekStart={weekStart}
+        limit={MAX_MEDIA - media.length}
+        onClose={() => setPickerOpen(false)}
+        onBrowseAll={browseAll}
+        onDone={(picked, takenOn) => {
+          setPickerOpen(false);
+          applyPicked({ media: picked, takenOn });
+        }}
+      />
       <View style={[styles.bar, { paddingTop: Platform.OS === 'ios' ? 14 : insets.top + 10 }]}>
         <TextButton title="Cancel" color={colors.ink2} onPress={cancel} style={{ width: 52 }} />
         <Text style={[type.cardTitle, { fontSize: 17 }]}>{isEdit ? 'Edit moment' : 'New moment'}</Text>

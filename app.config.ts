@@ -159,7 +159,7 @@ const base: ExpoConfig = {
     [
       "expo-image-picker",
       {
-        "photosPermission": "Snippets uses photos and videos you choose from your library to create moments you share with friends.",
+        "photosPermission": "Snippets shows the photos you took each week so you can pick a few for your moments. Nothing leaves your phone unless you add it to a moment.",
         "cameraPermission": false,
         "microphonePermission": false
       }
