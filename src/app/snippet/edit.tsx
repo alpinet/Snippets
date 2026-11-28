@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Combo } from '../../components/Combo';
+import { kindColor } from '../../components/KindTag';
 import { MediaThumb } from '../../components/media';
 import { WeekPhotoPicker } from '../../components/WeekPhotoPicker';
 import { Avatar, PrimaryButton, TextButton } from '../../components/ui';
@@ -85,7 +86,9 @@ export default function EditSnippet() {
     const all = [...new Set<MomentKind>([...MOMENT_KINDS.map((m) => m.kind), ...used.keys()])];
     return all
       .sort((a, b) => (used.get(b) ?? 0) - (used.get(a) ?? 0))
-      .map((k) => ({ id: k, label: kindLabel(k)!, leading: <Text style={{ fontSize: 17 }}>{kindEmoji(k)}</Text> }));
+      .map((k) => ({
+        id: k, label: kindLabel(k)!, color: kindColor(k), leading: <Text style={{ fontSize: 17 }}>{kindEmoji(k)}</Text>,
+      }));
   }, [archive.data]);
   const [progress, setProgress] = useState<number | null>(null);
   const hydrated = useRef(false);
@@ -308,7 +311,7 @@ export default function EditSnippet() {
         <View style={{ width: 52 }} />
       </View>
 
-      <ScrollView ref={scroller} contentContainerStyle={{ padding: gutter, paddingBottom: 32 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView ref={scroller} contentContainerStyle={{ padding: gutter, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
         {fromPhoto?.movedFrom ? (
           <View style={styles.note}>
             <Text style={[type.small, { flex: 1, color: colors.ink }]}>
@@ -356,6 +359,8 @@ export default function EditSnippet() {
           onFocus={() => scrollToField('kind')}
           multiple
           limit={MAX_KINDS}
+          // Every kind is listed; the list scrolls with the form.
+          max={100}
           options={kindOptions}
           selected={chosenKinds}
           onToggle={toggleKind}

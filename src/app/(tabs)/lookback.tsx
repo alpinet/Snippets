@@ -8,7 +8,8 @@ import { MediaThumb } from '../../components/media';
 import {
   Avatar, Badge, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
-import { WEEK_RATINGS, kindsLine, type MonthPicks, type Snippet, type Week } from '../../lib/api';
+import { WEEK_RATINGS, kindEmoji, type MonthPicks, type Snippet, type Week } from '../../lib/api';
+import { KindTag, kindColor } from '../../components/KindTag';
 import { RatingChip } from '../../components/WeekRating';
 import {
   aroundLastYear, monthToPick, peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
@@ -253,17 +254,18 @@ function NoticePrompt({ snippetId }: { snippetId: string }) {
 
 function ResurfacedMoment({ snippet }: { snippet: Snippet }) {
   const latest = snippet.notes[snippet.notes.length - 1];
-  const kind = snippet.kinds.length ? kindsLine(snippet.kinds) : null;
   return (
     <>
       <Card style={styles.randomCard} onPress={() => openMoment(snippet.id)}>
         {snippet.media[0] ? <MediaThumb item={snippet.media[0]} style={styles.randomThumb} rounded={12} /> : null}
         <View style={{ flex: 1 }}>
           <Text style={type.cardTitle} numberOfLines={2}>{snippet.title || 'A moment'}</Text>
-          <Text style={[type.small, { marginTop: 3 }]}>
-            {formatLongDate(snippet.happenedOn)}
-            {kind ? ` · ${kind}` : ''}
-          </Text>
+          <Text style={[type.small, { marginTop: 3 }]}>{formatLongDate(snippet.happenedOn)}</Text>
+          {snippet.kinds.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+            {snippet.kinds.map((k) => <KindTag key={k} kind={k} />)}
+            </View>
+          ) : null}
           {latest ? (
             <Text style={[type.preview, { marginTop: 6 }]} numberOfLines={2}>
               “{latest.body}”
@@ -285,7 +287,7 @@ function Threads({ threads }: { threads: Thread[] }) {
       {threads.map((t) => (
         <Card
           key={t.kind}
-          style={[styles.thread, { width: cardW }]}
+          style={[styles.thread, { width: cardW }, { borderTopWidth: 3, borderTopColor: kindColor(t.kind) }]}
           onPress={() => router.push({ pathname: '/thread/[kind]', params: { kind: t.kind } })}
         >
           <View style={styles.threadThumbs}>
@@ -296,7 +298,7 @@ function Threads({ threads }: { threads: Thread[] }) {
             )}
           </View>
           <Text style={[type.cardTitle, { fontSize: 15, marginTop: 10 }]} numberOfLines={2}>
-            {t.title.replace(/ this year$/, '')}
+            {kindEmoji(t.kind)} {t.title.replace(/ this year$/, '')}
           </Text>
         </Card>
       ))}

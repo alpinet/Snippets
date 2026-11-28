@@ -1,9 +1,9 @@
 import { Check, ChevronDown, ChevronUp, Plus, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, iconStroke, radius, type } from '../theme';
 
-export type ComboOption = { id: string; label: string; leading?: ReactNode };
+export type ComboOption = { id: string; label: string; leading?: ReactNode; /** Tints the chosen chip. */ color?: string };
 
 /**
  * A field you can type into or open as a list: suggestions filter as you type, and (with `onCreate`)
@@ -79,13 +79,13 @@ export function Combo({
           <Pressable
             key={o.id}
             onPress={() => onToggle(o.id)}
-            style={[styles.chip, !o.leading && { paddingLeft: 12 }]}
+            style={[styles.chip, !o.leading && { paddingLeft: 12 }, 'color' in o && o.color ? { backgroundColor: `${o.color}1F` } : null]}
             accessibilityLabel={`Remove ${o.label}`}
             hitSlop={4}
           >
             {o.leading}
-            <Text style={styles.chipText} numberOfLines={1}>{o.label}</Text>
-            <X size={13} color={colors.accent} strokeWidth={2.4} />
+            <Text style={[styles.chipText, 'color' in o && o.color ? { color: o.color } : null]} numberOfLines={1}>{o.label}</Text>
+            <X size={13} color={('color' in o && o.color) || colors.accent} strokeWidth={2.4} />
           </Pressable>
         ))}
         {full ? (
@@ -124,7 +124,13 @@ export function Combo({
       </Pressable>
 
       {open && !full ? (
-        <View style={styles.list}>
+        // Its own scroll, so you can look through every option without the list closing.
+        <ScrollView
+          style={styles.list}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+        >
           {matches.map((o) => {
             const on = selected.includes(o.id);
             return (
@@ -152,7 +158,7 @@ export function Combo({
           {!matches.length && !(onCreate && q) ? (
             <Text style={[type.small, { padding: 12 }]}>No matches</Text>
           ) : null}
-        </View>
+        </ScrollView>
       ) : null}
     </View>
   );
@@ -174,7 +180,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 15, color: colors.accent, fontWeight: '500', flexShrink: 1 },
   list: {
-    marginTop: 6, borderRadius: radius.md, backgroundColor: colors.card, overflow: 'hidden',
+    maxHeight: 232, marginTop: 6, borderRadius: radius.md, backgroundColor: colors.card, overflow: 'hidden',
     borderWidth: 1, borderColor: colors.hairline,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11 },

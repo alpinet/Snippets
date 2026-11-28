@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { Send } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { REACTIONS, kindsLine, type Comment, type Snippet } from '../lib/api';
+import { REACTIONS, type Comment, type Snippet } from '../lib/api';
+import { KindTag } from './KindTag';
 import { useComment, useDeleteComment, useReact } from '../lib/queries';
 import { chooseAction, reportContent } from '../lib/safety';
 import { formatDay } from '../lib/week';
@@ -134,10 +135,12 @@ export function SnippetCard({ snippet, meId, width, commentLimit = 2, social = t
   return (
     <View style={[cardStyle, styles.card, width ? { width } : null]}>
       <Collage media={snippet.media} height={200} onPress={open} />
-      <Text style={[type.small, { marginTop: 12 }]}>
-        {formatDay(snippet.happenedOn)}
-        {snippet.kinds.length ? ` · ${kindsLine(snippet.kinds)}` : ''}
-      </Text>
+      <Text style={[type.small, { marginTop: 12 }]}>{formatDay(snippet.happenedOn)}</Text>
+      {snippet.kinds.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+          {snippet.kinds.map((k) => <KindTag key={k} kind={k} />)}
+        </View>
+      ) : null}
       <Pressable onPress={open}>
         {snippet.title ? <Text style={[type.heading, { marginTop: 4 }]}>{snippet.title}</Text> : null}
         {snippet.reflection ? (

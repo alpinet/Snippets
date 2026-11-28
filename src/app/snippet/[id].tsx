@@ -13,7 +13,7 @@ import { Avatar, ErrorNote, Loading, TextButton } from '../../components/ui';
 import { openEditor } from '../../lib/nav';
 import { useMe, useSnippet } from '../../lib/queries';
 import { blockUser, chooseAction, reportContent } from '../../lib/safety';
-import { kindsLine } from '../../lib/api';
+import { KindTag } from '../../components/KindTag';
 import { formatDay, today } from '../../lib/week';
 import { colors, gutter, iconStroke, type } from '../../theme';
 
@@ -79,10 +79,12 @@ export default function SnippetDetail() {
                 <Text style={[type.body, { fontWeight: '500' }]}>{s.author.displayName}</Text>
               </View>
             ) : null}
-            <Text style={type.small}>
-              {formatDay(s.happenedOn)}
-              {s.kinds.length ? ` · ${kindsLine(s.kinds)}` : ''}
-            </Text>
+            <Text style={type.small}>{formatDay(s.happenedOn)}</Text>
+            {s.kinds.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                {s.kinds.map((k) => <KindTag key={k} kind={k} />)}
+              </View>
+            ) : null}
             {s.title ? <Text style={[type.heading, { marginTop: 4 }]}>{s.title}</Text> : null}
             {s.tagged.length ? (
               <View style={styles.with}>
