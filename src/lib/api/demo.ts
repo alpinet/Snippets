@@ -6,7 +6,7 @@ import {
   type ISODate,
 } from '../week';
 import {
-  isMomentKind, isWeekRating,
+  MAX_KINDS, cleanKinds, isMomentKind, isWeekRating,
   type AnalyticsEvent, type Api, type Comment, type FriendRequest, type FriendWeek, type LookbackNote, type MediaItem,
   type MomentKind, type MonthPicks, type Profile, type ReactionKind, type ReportTarget, type Session, type Settings,
   type Snippet, type SnippetInput, type Visibility, type Week, type WeekRating, type WeekReflection, type WeekStatus,
@@ -20,7 +20,9 @@ type DProfile = { id: string; username: string | null; displayName: string; avat
 type DWeek = { userId: string; weekStart: ISODate; status: WeekStatus; publishedAt: string | null };
 type DSnippet = {
   id: string; userId: string; weekStart: ISODate; happenedOn: ISODate; title: string;
-  reflection: string; visibility: Visibility; kind: MomentKind | null; createdAt: string; media: MediaItem[];
+  reflection: string; visibility: Visibility; kinds: MomentKind[]; createdAt: string; media: MediaItem[];
+  /** Before a moment could be several kinds; read once to fill `kinds`. */
+  kind?: MomentKind | null;
   /** Friends tagged in the moment (ids). */
   tagged?: string[];
 };
@@ -152,7 +154,7 @@ function seed(): DB {
         id: uid(), userId, weekStart, happenedOn: addDays(weekStart, d), title, reflection,
         visibility: privateAt.includes(i) ? 'private' : 'friends',
         // Your own demo moments carry a kind most of the time, so Lookback's threads have something to gather.
-        kind: userId === ME ? SEED_KINDS[momentCursor % SEED_KINDS.length] : null,
+        kinds: userId === ME && SEED_KINDS[momentCursor % SEED_KINDS.length] ? [SEED_KINDS[momentCursor % SEED_KINDS.length]!] : [],
         createdAt: `${addDays(weekStart, d)}T12:00:00Z`,
         media: Array.from({ length: photos[i % photos.length] }, photo),
       };
@@ -206,7 +208,9 @@ function seed(): DB {
     .filter((s) => s.userId === ME && s.weekStart < cw)
     .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn));
   mineKept.forEach((s, i) => {
-    if (i % 2 === 0) s.kind = KINDS[(i / 2) % KINDS.length];
+    if (i % 2 === 0) s.kinds = [KINDS[(i / 2) % KINDS.length]];
+    // A few carry two kinds, the way real moments often do.
+    if (i % 6 === 0) s.kinds.push('people');
   });
   const note = (s: DSnippet | undefined, body: string, daysAfter: number) => {
     if (!s) return;
@@ -271,7 +275,7 @@ function seedMine(): DB | null {
     }
     db.snippets.push({
       id: uid(), userId: ME, weekStart: ws, happenedOn: x.date, title: x.title, reflection: x.reflection,
-      visibility: x.private ? 'private' : 'friends', kind: x.kind, createdAt: `${x.date}T12:00:00Z`,
+      visibility: x.private ? 'private' : 'friends', kinds: x.kinds ?? (x.kind ? [x.kind] : []), createdAt: `${x.date}T12:00:00Z`,
       tagged: x.tagged.filter((id) => db.profiles[id]),
       media: x.photos.map((ph) => ({
         id: uid(), kind: 'image', url: `${MINE_PREFIX}${ph.file}`, thumbUrl: null, cacheKey: `mine-${ph.file}`,
@@ -324,11 +328,20 @@ export class DemoApi implements Api {
     this.db.settings.notifyReplies ??= true;
     for (const x of this.db.snippets) {
       x.visibility ??= 'friends';
-      x.kind ??= null;
+      // Moments saved when there was one kind per moment.
+      if (!x.kinds) {
+        x.kinds = x.kind ? [x.kind] : [];
+        delete x.kind;
+      }
     }
     if (!this.db.kindsSeeded) {
       const mine = this.db.snippets.filter((x) => x.userId === ME);
-      if (!mine.some((x) => x.kind)) mine.forEach((x, i) => { x.kind = SEED_KINDS[i % SEED_KINDS.length]; });
+      if (!mine.some((x) => x.kinds.length)) {
+        mine.forEach((x, i) => {
+          const k = SEED_KINDS[i % SEED_KINDS.length];
+          x.kinds = k ? [k] : [];
+        });
+      }
       this.db.kindsSeeded = true;
     }
     if (!this.db.tagsSeeded) {
@@ -427,7 +440,7 @@ export class DemoApi implements Api {
     const db = this.db!;
     return {
       id: s.id, userId: s.userId, weekStart: s.weekStart, happenedOn: s.happenedOn, title: s.title,
-      reflection: s.reflection, visibility: s.visibility, kind: s.kind ?? null, createdAt: s.createdAt,
+      reflection: s.reflection, visibility: s.visibility, kinds: s.kinds ?? [], createdAt: s.createdAt,
       media: s.media.map((m) => (m.url.startsWith(MINE_PREFIX) ? { ...m, url: resolveMine(m.url) } : m)),
       tagged: (s.tagged ?? []).filter((id) => db.profiles[id]).map((id) => this.profile(id)),
       // Looking-back notes are owner-only: other people's moments never carry them.
@@ -612,9 +625,10 @@ export class DemoApi implements Api {
     if (input.visibility !== 'private' && input.visibility !== 'friends') {
       throw new Error('Choose who this moment is for');
     }
-    if (input.kind != null && input.kind !== '' && !isMomentKind(input.kind)) {
-      throw new Error('Keep the kind of moment to 30 characters');
-    }
+    // Mirrors snippets_kinds_check: up to 3, each a built-in key or your own, trimmed, up to 30 characters.
+    const kinds = input.kinds ? cleanKinds(input.kinds) : undefined;
+    if (kinds?.some((k) => !isMomentKind(k))) throw new Error('Keep each kind of moment to 30 characters');
+    if (kinds && kinds.length > MAX_KINDS) throw new Error(`A moment can be up to ${MAX_KINDS} kinds`);
     const tagged = input.taggedIds ? [...new Set(input.taggedIds)] : undefined;
     if (tagged?.some((id) => !this.friendIds().includes(id))) throw new Error('You can only tag friends');
     if (tagged && tagged.length > 12) throw new Error('A moment can tag up to 12 friends');
@@ -627,7 +641,7 @@ export class DemoApi implements Api {
       }
       s = {
         id: uid(), userId: ME, weekStart: input.weekStart, happenedOn: input.happenedOn, title: '', reflection: '',
-        visibility: input.visibility, kind: null, createdAt: now().toISOString(), media: [],
+        visibility: input.visibility, kinds: [], createdAt: now().toISOString(), media: [],
       };
       db.snippets.push(s);
     }
@@ -635,8 +649,7 @@ export class DemoApi implements Api {
     s.title = input.title.trim();
     s.reflection = input.reflection.trim();
     s.visibility = input.visibility;
-    // Mirrors snippets_kind_check: a built-in key or your own kind, trimmed, up to 30 characters.
-    s.kind = isMomentKind(input.kind) ? input.kind.trim() : null;
+    if (kinds) s.kinds = kinds;
     if (tagged) s.tagged = tagged;
     s.media = input.media.map((m) =>
       m.local

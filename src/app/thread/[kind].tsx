@@ -23,7 +23,7 @@ export default function ThreadScreen() {
     if (!isMomentKind(kind) && kind !== 'with') return [];
     const moments = (archive.data ?? [])
       .flatMap((w) => w.snippets)
-      .filter((s) => (kind === 'with' ? s.tagged.some((p) => p.id === person) : s.kind === kind))
+      .filter((s) => (kind === 'with' ? s.tagged.some((p) => p.id === person) : s.kinds.includes(kind)))
       .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn));
     const out: { year: number; snippets: typeof moments }[] = [];
     for (const s of moments) {

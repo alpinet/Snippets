@@ -8,7 +8,7 @@ import { MediaThumb } from '../../components/media';
 import {
   Avatar, Badge, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
-import { WEEK_RATINGS, kindLabel, type MonthPicks, type Snippet, type Week } from '../../lib/api';
+import { WEEK_RATINGS, kindsLine, type MonthPicks, type Snippet, type Week } from '../../lib/api';
 import { RatingChip } from '../../components/WeekRating';
 import {
   aroundLastYear, monthToPick, peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
@@ -253,7 +253,7 @@ function NoticePrompt({ snippetId }: { snippetId: string }) {
 
 function ResurfacedMoment({ snippet }: { snippet: Snippet }) {
   const latest = snippet.notes[snippet.notes.length - 1];
-  const kind = kindLabel(snippet.kind);
+  const kind = snippet.kinds.length ? kindsLine(snippet.kinds) : null;
   return (
     <>
       <Card style={styles.randomCard} onPress={() => openMoment(snippet.id)}>

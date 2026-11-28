@@ -77,11 +77,11 @@ export function weekInsights(all: Week[]): WeekInsights {
   // What kind of moments.
   // Built-in or your own: every kind you used in a rated week.
   const kinds = new Set<MomentKind>();
-  for (const w of rated) for (const s of w.snippets) if (s.kind) kinds.add(s.kind);
+  for (const w of rated) for (const s of w.snippets) for (const k of s.kinds) kinds.add(k);
   for (const kind of kinds) {
     consider(
       `kind-${kind}`,
-      (w) => w.snippets.some((s) => s.kind === kind),
+      (w) => w.snippets.some((s) => s.kinds.includes(kind)),
       (n) => `${kindPhrase(kind)} came up in ${n} of your ${good.length} good weeks.`,
     );
   }

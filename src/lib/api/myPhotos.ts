@@ -10,7 +10,8 @@ export type MyManifest = {
   people: { id: string; displayName: string }[];
   moments: {
     photos: MyPhoto[]; date: string; title: string; reflection: string;
-    kind: MomentKind | null; tagged: string[]; private?: boolean;
+    /** One kind (older manifests) or several. */
+    kind?: MomentKind | null; kinds?: MomentKind[]; tagged: string[]; private?: boolean;
   }[];
   /** Ratings and reflections; `date` is any day in the week. */
   weeks: { date: string; rating: WeekRating; line: string }[];

@@ -12,15 +12,16 @@ export type Thread = { kind: MomentKind; title: string; snippets: Snippet[] };
  */
 export function threadsForYear(snippets: Snippet[], year: number): Thread[] {
   const thisYear = snippets
-    .filter((s) => s.kind && parseISODate(s.happenedOn).getFullYear() === year)
+    .filter((s) => s.kinds.length && parseISODate(s.happenedOn).getFullYear() === year)
     .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn));
   const thread = (kind: MomentKind): Thread => ({
     kind,
     title: `${kindThread(kind)} this year`,
-    snippets: thisYear.filter((s) => s.kind === kind),
+    // A moment that's two kinds shows up in both threads.
+    snippets: thisYear.filter((s) => s.kinds.includes(kind)),
   });
   const builtins = MOMENT_KINDS.map(({ kind }) => thread(kind));
-  const custom = [...new Set(thisYear.map((s) => s.kind!))]
+  const custom = [...new Set(thisYear.flatMap((s) => s.kinds))]
     .filter((k) => !MOMENT_KINDS.some((m) => m.kind === k))
     .map(thread)
     .sort((a, b) => b.snippets.length - a.snippets.length);

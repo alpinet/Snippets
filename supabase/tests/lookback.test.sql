@@ -21,18 +21,18 @@ $$;
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000a2');
 set local role authenticated;
 select lives_ok($$
-  insert into snippets (id, week_start, happened_on, title, visibility, kind)
+  insert into snippets (id, week_start, happened_on, title, visibility, kinds)
   values ('00000000-0000-0000-0000-0000000000d1', date_trunc('week', now())::date - 7,
-          date_trunc('week', now())::date - 7, 'first swim', 'friends', 'first_time')
+          date_trunc('week', now())::date - 7, 'first swim', 'friends', '{first_time}')
 $$, 'a moment can carry a kind');
 select throws_ok($$
-  insert into snippets (week_start, happened_on, visibility, kind)
-  values (date_trunc('week', now())::date - 14, date_trunc('week', now())::date - 14, 'private', 'best_ever')
-$$, '23514', null, 'only known kinds are allowed');
+  insert into snippets (week_start, happened_on, visibility, kinds)
+  values (date_trunc('week', now())::date - 14, date_trunc('week', now())::date - 14, 'private', '{a,b,c,d}')
+$$, '23514', null, 'a moment has at most 3 kinds');
 select lives_ok($$
   insert into snippets (week_start, happened_on, visibility)
   values (date_trunc('week', now())::date - 14, date_trunc('week', now())::date - 14, 'private')
-$$, 'kind is optional');
+$$, 'kinds are optional');
 
 select lives_ok($$
   insert into lookback_notes (snippet_id, body, written_on)
@@ -65,7 +65,7 @@ insert into weeks (user_id, week_start, status) values
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000b2');
 set local role authenticated;
-select is((select kind from snippets where id = '00000000-0000-0000-0000-0000000000d1'), 'first_time',
+select is((select kinds from snippets where id = '00000000-0000-0000-0000-0000000000d1'), '{first_time}'::text[],
   'a friend can see the moment (and its kind) once shared');
 select is((select count(*)::int from lookback_notes), 0, 'friends never see looking-back notes');
 select is((select count(*)::int from week_lines), 0, 'friends never see weekly lines');

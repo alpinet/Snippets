@@ -20,11 +20,11 @@ $$;
 -- A adds a shared moment and a private one last week.
 select pg_temp.act_as('00000000-0000-0000-0000-0000000000a3');
 set local role authenticated;
-insert into snippets (id, week_start, happened_on, title, visibility, kind) values
+insert into snippets (id, week_start, happened_on, title, visibility, kinds) values
   ('00000000-0000-0000-0000-0000000000e1', date_trunc('week', now())::date - 7,
-   date_trunc('week', now())::date - 7, 'beach day', 'friends', 'adventure'),
+   date_trunc('week', now())::date - 7, 'beach day', 'friends', '{adventure}'),
   ('00000000-0000-0000-0000-0000000000e2', date_trunc('week', now())::date - 7,
-   date_trunc('week', now())::date - 6, 'quiet dinner', 'private', 'quiet');
+   date_trunc('week', now())::date - 6, 'quiet dinner', 'private', '{quiet}');
 select pass('the new kinds are allowed');
 
 select lives_ok($$

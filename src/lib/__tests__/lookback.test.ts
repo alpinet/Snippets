@@ -1,5 +1,5 @@
 import { DemoApi } from '../api/demo';
-import { kindLabel, normalizeKind, type LocalMedia, type Snippet } from '../api/types';
+import { kindEmoji, kindLabel, kindsLine, normalizeKind, type LocalMedia, type MomentKind, type Snippet } from '../api/types';
 import {
   aroundLastYear, lastSundayOfMonth, monthToPick, noteAge, peopleForYear, threadsForYear, yearInWeeks,
 } from '../lookback';
@@ -14,8 +14,11 @@ jest.mock('../api/supabase', () => ({}));
 const photo = (): LocalMedia => ({
   local: true, uri: 'file:///x.jpg', kind: 'image', width: 100, height: 100, durationMs: null, mimeType: 'image/jpeg',
 });
-const moment = (happenedOn: string, kind: Snippet['kind'] = null, id = happenedOn, tagged: string[] = []): Snippet => ({
-  id, userId: 'me', weekStart: happenedOn, happenedOn, title: id, reflection: '', visibility: 'private', kind,
+const moment = (
+  happenedOn: string, kind: MomentKind | MomentKind[] | null = null, id = happenedOn, tagged: string[] = [],
+): Snippet => ({
+  id, userId: 'me', weekStart: happenedOn, happenedOn, title: id, reflection: '', visibility: 'private',
+  kinds: kind == null ? [] : Array.isArray(kind) ? kind : [kind],
   tagged: tagged.map((t) => ({ id: t, username: t, displayName: t, avatarUrl: null })),
   notes: [], media: [], reactions: [], comments: [], createdAt: `${happenedOn}T12:00:00Z`,
 });
@@ -43,16 +46,19 @@ afterEach(() => jest.useRealTimers());
 
 // Moment kinds ----------------------------------------------------------------
 
-test('a moment can optionally be marked with a kind', async () => {
+test('a moment can be marked with up to 3 kinds, built-in or your own', async () => {
   const base = { weekStart: currentWeekStart(), happenedOn: today(), title: 'k', reflection: '', visibility: 'private' as const, media: [photo()] };
   const plain = await api.saveSnippet(base);
-  expect(plain.kind).toBeNull();
-  const first = await api.saveSnippet({ ...base, id: plain.id, kind: 'first_time' });
-  expect(first.kind).toBe('first_time');
-  // Your own kinds are kept as you wrote them (trimmed); they just can't run long.
-  const own = await api.saveSnippet({ ...base, id: plain.id, kind: '  Climbing ' });
-  expect(own.kind).toBe('Climbing');
-  await expect(api.saveSnippet({ ...base, id: plain.id, kind: 'x'.repeat(31) })).rejects.toThrow('30 characters');
+  expect(plain.kinds).toEqual([]);
+  const first = await api.saveSnippet({ ...base, id: plain.id, kinds: ['first_time'] });
+  expect(first.kinds).toEqual(['first_time']);
+  // Your own kinds are kept as you wrote them (trimmed), repeats dropped, in the order chosen.
+  const mixed = await api.saveSnippet({ ...base, id: plain.id, kinds: ['adventure', '  Climbing ', 'adventure', 'people'] });
+  expect(mixed.kinds).toEqual(['adventure', 'Climbing', 'people']);
+  // Leaving kinds out of an edit keeps them.
+  expect((await api.saveSnippet({ ...base, id: plain.id, title: 'renamed' })).kinds).toEqual(mixed.kinds);
+  await expect(api.saveSnippet({ ...base, id: plain.id, kinds: ['x'.repeat(31)] })).rejects.toThrow('30 characters');
+  await expect(api.saveSnippet({ ...base, id: plain.id, kinds: ['a', 'b', 'c', 'd'] })).rejects.toThrow('up to 3 kinds');
 });
 
 test('typed kinds match a built-in label or one of yours before making a new one', () => {
@@ -62,11 +68,13 @@ test('typed kinds match a built-in label or one of yours before making a new one
   expect(normalizeKind('   ')).toBeNull();
   expect(kindLabel('first_time')).toBe('First time');
   expect(kindLabel('Climbing')).toBe('Climbing');
+  expect(kindEmoji('small_joy')).toBe('🌼');
+  expect(kindsLine(['small_joy', 'Climbing'])).toBe('🌼 Small joy · 🏷️ Climbing');
 });
 
 test('your own kinds get Lookback threads after the built-in ones', async () => {
   const base = { weekStart: currentWeekStart(), happenedOn: today(), title: 'k', reflection: '', visibility: 'private' as const, media: [photo()] };
-  await api.saveSnippet({ ...base, kind: 'Climbing' });
+  await api.saveSnippet({ ...base, kinds: ['Climbing'] });
   const all = (await api.myArchive()).flatMap((w) => w.snippets);
   const threads = threadsForYear(all, Number(today().slice(0, 4)));
   const climbing = threads.find((t) => t.kind === 'Climbing')!;
@@ -152,11 +160,13 @@ test('a month pick must be one of your own moments from that month', async () =>
 test('threads gather this year’s moments by kind, with no counts', () => {
   const t = threadsForYear(
     [moment('2026-03-01', 'first_time'), moment('2026-05-01', 'first_time'), moment('2025-05-01', 'first_time'),
-      moment('2026-06-01', 'proud_of'), moment('2026-06-02')],
+      moment('2026-06-01', ['proud_of', 'first_time']), moment('2026-06-02')],
     2026,
   );
   expect(t.map((x) => x.title)).toEqual(['Your firsts this year', 'Things you were proud of this year']);
-  expect(t[0].snippets.map((s) => s.happenedOn)).toEqual(['2026-05-01', '2026-03-01']);
+  // A moment that's two kinds is in both threads.
+  expect(t[0].snippets.map((s) => s.happenedOn)).toContain('2026-06-01');
+  expect(t[0].snippets.map((s) => s.happenedOn)).toEqual(['2026-06-01', '2026-05-01', '2026-03-01']);
 });
 
 test('last Sunday of a month', () => {

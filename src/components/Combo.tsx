@@ -1,6 +1,6 @@
-import { Check, ChevronDown, Plus, X } from 'lucide-react-native';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Check, ChevronDown, ChevronUp, Plus, X } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, iconStroke, radius, type } from '../theme';
 
 export type ComboOption = { id: string; label: string; leading?: ReactNode };
@@ -10,7 +10,7 @@ export type ComboOption = { id: string; label: string; leading?: ReactNode };
  * anything new can be added. Selected items show as chips in the field.
  */
 export function Combo({
-  options, selected, onToggle, onCreate, multiple = false, placeholder, createVerb = 'Create', max = 6, accessibilityLabel, onFocus,
+  options, selected, onToggle, onCreate, multiple = false, placeholder, createVerb = 'Create', max = 6, accessibilityLabel, onFocus, limit,
 }: {
   options: ComboOption[];
   selected: string[];
@@ -23,6 +23,8 @@ export function Combo({
   /** Most suggestions shown at once. */
   max?: number;
   accessibilityLabel?: string;
+  /** Most items that can be chosen (multiple only). */
+  limit?: number;
   /** Called when the field is focused, e.g. to scroll it up so the list has room. */
   onFocus?: () => void;
 }) {
@@ -30,6 +32,19 @@ export function Combo({
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const q = query.trim().toLowerCase();
+  const full = multiple && limit != null && selected.length >= limit;
+
+  // Leaving the field: the keyboard's check, tapping outside, or the keyboard going away all close the list.
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+    input.current?.blur();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const sub = Keyboard.addListener('keyboardDidHide', () => setOpen(false));
+    return () => sub.remove();
+  }, [open]);
 
   const chosen = selected.map((id) => options.find((o) => o.id === id) ?? { id, label: id });
   const matches = useMemo(() => {
@@ -44,21 +59,22 @@ export function Combo({
   const pick = (id: string) => {
     onToggle(id);
     setQuery('');
-    if (!multiple) {
-      setOpen(false);
-      input.current?.blur();
-    }
+    if (!multiple) close();
   };
   const create = () => {
     onCreate?.(query.trim());
-    setQuery('');
-    setOpen(false);
-    input.current?.blur();
+    close();
+  };
+  // The keyboard's check: take what's typed (best match, or a new one), then leave the field.
+  const submit = () => {
+    if (q && matches[0]) onToggle(matches[0].id);
+    else if (q && onCreate) onCreate(query.trim());
+    close();
   };
 
   return (
     <View>
-      <Pressable style={[styles.field, open && styles.fieldOpen]} onPress={() => input.current?.focus()}>
+      <Pressable style={[styles.field, open && styles.fieldOpen]} onPress={() => (open ? close() : input.current?.focus())}>
         {chosen.map((o) => (
           <Pressable
             key={o.id}
@@ -72,7 +88,9 @@ export function Combo({
             <X size={13} color={colors.accent} strokeWidth={2.4} />
           </Pressable>
         ))}
-        {multiple || !chosen.length ? (
+        {full ? (
+          <Text style={[type.small, styles.full]}>Up to {limit}</Text>
+        ) : multiple || !chosen.length ? (
           <TextInput
             ref={input}
             value={query}
@@ -86,22 +104,26 @@ export function Combo({
             }}
             // Let a tap on a suggestion land before the list closes.
             onBlur={() => setTimeout(() => setOpen(false), 150)}
-            onSubmitEditing={() => (matches[0] && q ? pick(matches[0].id) : onCreate && q ? create() : undefined)}
+            onSubmitEditing={submit}
+            submitBehavior="blurAndSubmit"
             placeholder={chosen.length ? 'Add another' : placeholder}
             placeholderTextColor={colors.ink3}
             style={styles.input}
             returnKeyType="done"
-            blurOnSubmit={!multiple}
             autoCorrect={false}
             accessibilityLabel={accessibilityLabel ?? placeholder}
           />
         ) : (
           <View style={{ flex: 1 }} />
         )}
-        <ChevronDown size={18} color={colors.ink3} strokeWidth={iconStroke} style={styles.chevron} />
+        {open && !full ? (
+          <ChevronUp size={18} color={colors.accent} strokeWidth={iconStroke} style={styles.chevron} />
+        ) : (
+          <ChevronDown size={18} color={colors.ink3} strokeWidth={iconStroke} style={styles.chevron} />
+        )}
       </Pressable>
 
-      {open ? (
+      {open && !full ? (
         <View style={styles.list}>
           {matches.map((o) => {
             const on = selected.includes(o.id);
@@ -144,6 +166,7 @@ const styles = StyleSheet.create({
   },
   fieldOpen: { borderColor: colors.accent },
   chevron: { position: 'absolute', right: 12, top: 15 },
+  full: { flexGrow: 1, paddingHorizontal: 4, color: colors.ink3 },
   input: { flexGrow: 1, minWidth: 120, fontSize: 16, color: colors.ink, paddingVertical: 6, paddingHorizontal: 4 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%',

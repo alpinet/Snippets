@@ -12,8 +12,8 @@ import { MediaThumb } from '../../components/media';
 import { WeekPhotoPicker } from '../../components/WeekPhotoPicker';
 import { Avatar, PrimaryButton, TextButton } from '../../components/ui';
 import {
-  MOMENT_KINDS, api, kindLabel, kindPrompt as promptForKind, normalizeKind, type DraftMedia, type MediaItem, type MomentKind,
-  type Visibility,
+  MAX_KINDS, MOMENT_KINDS, api, kindEmoji, kindLabel, kindPrompt as promptForKind, normalizeKind, type DraftMedia, type MediaItem,
+  type MomentKind, type Visibility,
 } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { pickMedia, type PickResult } from '../../lib/media';
@@ -69,8 +69,8 @@ export default function EditSnippet() {
   const [reflection, setReflection] = useState('');
   // Deliberately no default: every moment is a choice between keeping it and sharing it.
   const [visibility, setVisibility] = useState<Visibility | null>(null);
-  // Optional. Choosing a kind asks that kind's question; the shuffle still cycles the general ones.
-  const [kind, setKind] = useState<MomentKind | null>(null);
+  // Optional, up to 3. The first kind chosen asks its question; the shuffle still cycles the general ones.
+  const [chosenKinds, setChosenKinds] = useState<MomentKind[]>([]);
   const [promptIdx, setPromptIdx] = useState(() => Math.floor(Math.random() * PROMPTS.length));
   const [kindPrompt, setKindPrompt] = useState<string | null>(null);
   const [tagged, setTagged] = useState<string[]>([]);
@@ -79,13 +79,13 @@ export default function EditSnippet() {
   const friends = useFriends();
   const archive = useArchive();
   // Built-in kinds and your own, the ones you reach for most first.
-  const kinds = useMemo(() => {
+  const kindOptions = useMemo(() => {
     const used = new Map<MomentKind, number>();
-    for (const w of archive.data ?? []) for (const x of w.snippets) if (x.kind) used.set(x.kind, (used.get(x.kind) ?? 0) + 1);
+    for (const w of archive.data ?? []) for (const x of w.snippets) for (const k of x.kinds) used.set(k, (used.get(k) ?? 0) + 1);
     const all = [...new Set<MomentKind>([...MOMENT_KINDS.map((m) => m.kind), ...used.keys()])];
     return all
       .sort((a, b) => (used.get(b) ?? 0) - (used.get(a) ?? 0))
-      .map((k) => ({ id: k, label: kindLabel(k)! }));
+      .map((k) => ({ id: k, label: kindLabel(k)!, leading: <Text style={{ fontSize: 17 }}>{kindEmoji(k)}</Text> }));
   }, [archive.data]);
   const [progress, setProgress] = useState<number | null>(null);
   const hydrated = useRef(false);
@@ -99,7 +99,7 @@ export default function EditSnippet() {
     setTitle(existing.title);
     setReflection(existing.reflection);
     setVisibility(existing.visibility);
-    setKind(existing.kind);
+    setChosenKinds(existing.kinds);
     setTagged(existing.tagged.map((p) => p.id));
   }, [existing]);
 
@@ -108,12 +108,15 @@ export default function EditSnippet() {
     setTagged((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
-  function chooseKind(next: MomentKind | null) {
+  function toggleKind(k: MomentKind | null) {
+    if (!k) return;
     dirty.current = true;
-    const k = kind === next ? null : next;
-    setKind(k);
+    const next = chosenKinds.includes(k)
+      ? chosenKinds.filter((x) => x !== k)
+      : chosenKinds.length < MAX_KINDS ? [...chosenKinds, k] : chosenKinds;
+    setChosenKinds(next);
     // Only steer the question while nothing is written yet; never pull it out from under someone mid-thought.
-    if (!reflection.trim()) setKindPrompt(promptForKind(k));
+    if (!reflection.trim()) setKindPrompt(next.map(promptForKind).find((p) => p) ?? null);
   }
 
   // The kind and people fields open a list below them; scroll them near the top so it isn't under the keyboard.
@@ -222,7 +225,7 @@ export default function EditSnippet() {
   const save = useMutation({
     mutationFn: async () => {
       const saved = await api.saveSnippet(
-        { id: params.id, weekStart, happenedOn, title, reflection, visibility: visibility!, kind, taggedIds: tagged, media },
+        { id: params.id, weekStart, happenedOn, title, reflection, visibility: visibility!, kinds: chosenKinds, taggedIds: tagged, media },
         (f) => setProgress(f),
       );
       // Backfilling a past week puts it straight into the archive — no separate "save" step.
@@ -305,7 +308,7 @@ export default function EditSnippet() {
         <View style={{ width: 52 }} />
       </View>
 
-      <ScrollView ref={scroller} contentContainerStyle={{ padding: gutter, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} contentContainerStyle={{ padding: gutter, paddingBottom: 32 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {fromPhoto?.movedFrom ? (
           <View style={styles.note}>
             <Text style={[type.small, { flex: 1, color: colors.ink }]}>
@@ -351,10 +354,12 @@ export default function EditSnippet() {
         <View onLayout={(e) => (fieldY.current.kind = e.nativeEvent.layout.y)}>
         <Combo
           onFocus={() => scrollToField('kind')}
-          options={kinds}
-          selected={kind ? [kind] : []}
-          onToggle={(k) => chooseKind(k)}
-          onCreate={(text) => chooseKind(normalizeKind(text, kinds.map((k) => k.id)))}
+          multiple
+          limit={MAX_KINDS}
+          options={kindOptions}
+          selected={chosenKinds}
+          onToggle={toggleKind}
+          onCreate={(text) => toggleKind(normalizeKind(text, kindOptions.map((k) => k.id)))}
           placeholder="Small joy, First time, or your own…"
           accessibilityLabel="What kind of moment"
         />

@@ -16,6 +16,7 @@ import type {
   ReactionKind, AnalyticsEvent, ReportTarget, Session, Settings, Snippet, SnippetInput, Visibility, Week, WeekRating,
   WeekReflection, WeekStatus,
 } from './types';
+import { cleanKinds } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -32,7 +33,7 @@ type CommentRow = { id: string; snippet_id: string; body: string; created_at: st
 type NoteRow = { id: string; snippet_id: string; body: string; written_on: string; created_at: string };
 type SnippetRow = {
   id: string; user_id: string; week_start: string; happened_on: string; title: string;
-  reflection: string; visibility: Visibility; kind: MomentKind | null; position: number; created_at: string;
+  reflection: string; visibility: Visibility; kinds: MomentKind[] | null; position: number; created_at: string;
   media: MediaRow[]; reactions: { user_id: string; kind: ReactionKind }[]; comments: CommentRow[];
   lookback_notes: NoteRow[];
   snippet_tags?: { profile: ProfileRow | null }[];
@@ -42,7 +43,7 @@ type SnippetRow = {
 const PROFILE_COLS = 'id,username,display_name,avatar_path';
 const NOTE_COLS = 'id,snippet_id,body,written_on,created_at';
 // lookback_notes are owner-only under RLS, so other people's moments always come back with none.
-const SNIPPET_COLS = `id,user_id,week_start,happened_on,title,reflection,visibility,kind,position,created_at,
+const SNIPPET_COLS = `id,user_id,week_start,happened_on,title,reflection,visibility,kinds,position,created_at,
   media(id,kind,path,thumb_path,width,height,duration_ms,position),
   reactions(user_id,kind),
   comments(id,snippet_id,body,created_at,author:profiles(${PROFILE_COLS})),
@@ -137,7 +138,7 @@ export class SupabaseApi implements Api {
         title: s.title,
         reflection: s.reflection,
         visibility: s.visibility,
-        kind: s.kind ?? null,
+        kinds: s.kinds ?? [],
         tagged: (s.snippet_tags ?? [])
           .map((t) => t.profile)
           .filter((p): p is ProfileRow => !!p)
@@ -408,7 +409,7 @@ export class SupabaseApi implements Api {
       title: input.title.trim(),
       reflection: input.reflection.trim(),
       visibility: input.visibility,
-      kind: input.kind?.trim() || null,
+      ...(input.kinds ? { kinds: cleanKinds(input.kinds) } : null),
     };
 
     if (isNew) {

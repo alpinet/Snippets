@@ -1,17 +1,17 @@
-import type { Snippet, Week, WeekRating } from '../api/types';
+import type { MomentKind, Week, WeekRating } from '../api/types';
 import { weekInsights } from '../insights';
 import { addDays } from '../week';
 
 const sarah = { id: 'sarah', username: 'sarah', displayName: 'Sarah', avatarUrl: null };
 const start = '2026-06-01';
 let n = 0;
-function week(rating: WeekRating, line: string, opts: { sarah?: boolean; kind?: Snippet['kind'] } = {}): Week {
+function week(rating: WeekRating, line: string, opts: { sarah?: boolean; kind?: MomentKind } = {}): Week {
   const weekStart = addDays(start, 7 * n++);
   return {
     weekStart, status: 'published', publishedAt: null, line, rating,
     snippets: [{
       id: weekStart, userId: 'me', weekStart, happenedOn: weekStart, title: '', reflection: '', visibility: 'private',
-      kind: opts.kind ?? null, tagged: opts.sarah ? [sarah] : [], notes: [], media: [], reactions: [], comments: [],
+      kinds: opts.kind ? [opts.kind] : [], tagged: opts.sarah ? [sarah] : [], notes: [], media: [], reactions: [], comments: [],
       createdAt: `${weekStart}T12:00:00Z`,
     }],
   };

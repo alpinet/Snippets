@@ -13,7 +13,7 @@ import { Avatar, ErrorNote, Loading, TextButton } from '../../components/ui';
 import { openEditor } from '../../lib/nav';
 import { useMe, useSnippet } from '../../lib/queries';
 import { blockUser, chooseAction, reportContent } from '../../lib/safety';
-import { kindLabel } from '../../lib/api';
+import { kindsLine } from '../../lib/api';
 import { formatDay, today } from '../../lib/week';
 import { colors, gutter, iconStroke, type } from '../../theme';
 
@@ -81,7 +81,7 @@ export default function SnippetDetail() {
             ) : null}
             <Text style={type.small}>
               {formatDay(s.happenedOn)}
-              {kindLabel(s.kind) ? ` · ${kindLabel(s.kind)}` : ''}
+              {s.kinds.length ? ` · ${kindsLine(s.kinds)}` : ''}
             </Text>
             {s.title ? <Text style={[type.heading, { marginTop: 4 }]}>{s.title}</Text> : null}
             {s.tagged.length ? (

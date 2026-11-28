@@ -50,28 +50,39 @@ export type BuiltinKind =
  */
 export type MomentKind = BuiltinKind | (string & {});
 export const MAX_KIND_LENGTH = 30;
-export const MOMENT_KINDS: { kind: BuiltinKind; label: string; prompt: string; thread: string }[] = [
-  { kind: 'small_joy', label: 'Small joy', prompt: 'What made this small thing feel good?', thread: 'Small joys' },
-  { kind: 'first_time', label: 'First time', prompt: 'What was new for you here?', thread: 'Your firsts' },
-  { kind: 'people', label: 'People', prompt: 'What do you appreciate about them?', thread: 'Your people' },
-  { kind: 'proud_of', label: 'Proud of', prompt: 'What did it take to get here?', thread: 'Things you were proud of' },
-  { kind: 'adventure', label: 'Adventure', prompt: 'Where did it take you?', thread: 'Adventures' },
-  { kind: 'funny', label: 'Made me laugh', prompt: 'What made it so funny?', thread: 'Things that made you laugh' },
-  { kind: 'grateful', label: 'Grateful for', prompt: 'What are you thankful for here?', thread: 'Things you were grateful for' },
-  { kind: 'made_something', label: 'Made something', prompt: 'What went into making it?', thread: 'Things you made' },
-  { kind: 'quiet', label: 'Quiet moment', prompt: 'What did the quiet give you?', thread: 'Quiet moments' },
-  { kind: 'hard_but_worth_it', label: 'Hard but worth it', prompt: 'What made it worth it?', thread: 'Hard but worth it' },
+export const MOMENT_KINDS: { kind: BuiltinKind; label: string; emoji: string; prompt: string; thread: string }[] = [
+  { kind: 'small_joy', label: 'Small joy', emoji: '🌼', prompt: 'What made this small thing feel good?', thread: 'Small joys' },
+  { kind: 'first_time', label: 'First time', emoji: '✨', prompt: 'What was new for you here?', thread: 'Your firsts' },
+  { kind: 'people', label: 'People', emoji: '🫶', prompt: 'What do you appreciate about them?', thread: 'Your people' },
+  { kind: 'proud_of', label: 'Proud of', emoji: '🏆', prompt: 'What did it take to get here?', thread: 'Things you were proud of' },
+  { kind: 'adventure', label: 'Adventure', emoji: '🧭', prompt: 'Where did it take you?', thread: 'Adventures' },
+  { kind: 'funny', label: 'Made me laugh', emoji: '😂', prompt: 'What made it so funny?', thread: 'Things that made you laugh' },
+  { kind: 'grateful', label: 'Grateful for', emoji: '🙏', prompt: 'What are you thankful for here?', thread: 'Things you were grateful for' },
+  { kind: 'made_something', label: 'Made something', emoji: '🎨', prompt: 'What went into making it?', thread: 'Things you made' },
+  { kind: 'quiet', label: 'Quiet moment', emoji: '🍃', prompt: 'What did the quiet give you?', thread: 'Quiet moments' },
+  { kind: 'hard_but_worth_it', label: 'Hard but worth it', emoji: '⛰️', prompt: 'What made it worth it?', thread: 'Hard but worth it' },
 ];
+/** A moment can be several kinds at once ("Adventure" and "People"), up to this many. */
+export const MAX_KINDS = 3;
+/** Your own kinds share one emoji. */
+export const CUSTOM_KIND_EMOJI = '🏷️';
 const builtin = (k: unknown) => MOMENT_KINDS.find((m) => m.kind === k);
 export const isBuiltinKind = (k: unknown): k is BuiltinKind => !!builtin(k);
 /** Any non-empty kind up to 30 characters, built-in or your own. */
 export const isMomentKind = (k: unknown): k is MomentKind =>
   typeof k === 'string' && k.trim().length > 0 && k.trim().length <= MAX_KIND_LENGTH;
 export const kindLabel = (k: MomentKind | null | undefined) => (k ? builtin(k)?.label ?? k : null);
+export const kindEmoji = (k: MomentKind) => builtin(k)?.emoji ?? CUSTOM_KIND_EMOJI;
+/** "🌼 Small joy · 🫶 People", for a line under a moment. */
+export const kindsLine = (kinds: MomentKind[]) => kinds.map((k) => `${kindEmoji(k)} ${kindLabel(k)}`).join(' · ');
 /** The thread's name in Lookback: "Your firsts", or your own kind as you wrote it. */
 export const kindThread = (k: MomentKind) => builtin(k)?.thread ?? k;
 /** The question a kind asks; your own kinds keep the general questions. */
 export const kindPrompt = (k: MomentKind | null) => (k ? builtin(k)?.prompt ?? null : null);
+
+/** Trimmed, no blanks, no repeats, in the order chosen. (The 3-kind limit is checked on save.) */
+export const cleanKinds = (kinds: string[]): MomentKind[] =>
+  [...new Set(kinds.map((k) => k.trim()).filter((k) => k.length > 0))];
 
 /**
  * Turn typed text into a kind: a built-in when it matches one's label ("small joy" → small_joy),
@@ -104,7 +115,8 @@ export type Snippet = {
   title: string;
   reflection: string;
   visibility: Visibility;
-  kind: MomentKind | null;
+  /** What kind of moment this was: none, one, or a few (built-in or your own), in the order you chose. */
+  kinds: MomentKind[];
   /** Friends who were there. Seen wherever the moment is seen. */
   tagged: Profile[];
   /** Your own looking-back notes, oldest first. Always empty on other people's moments. */
@@ -186,7 +198,7 @@ export type SnippetInput = {
   title: string;
   reflection: string;
   visibility: Visibility;
-  kind?: MomentKind | null;
+  kinds?: MomentKind[];
   /** Friends to tag. Omitted leaves tags as they are. */
   taggedIds?: string[];
   media: DraftMedia[];
