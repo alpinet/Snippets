@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Check, Lock, Plus, Sparkles, Users } from 'lucide-react-native';
+import { Check, Clock, Lock, Plus, Sparkles, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { GettingStartedCard, LastWeekCard } from '../../components/HomeCards';
@@ -18,7 +18,7 @@ import { invalidateSnippets, useMyWeek } from '../../lib/queries';
 import { useOnline } from '../../lib/useOnline';
 import { useTick } from '../../lib/useTick';
 import {
-  DAY_SHORT, currentWeekStart, formatWeekRange, isSunday, today, weekDays, type ISODate,
+  DAY_SHORT, currentWeekStart, formatWeekRange, isSunday, today, untilSunday, weekDays, type ISODate,
 } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
 
@@ -96,15 +96,13 @@ export default function Home() {
         <>
           {/* Always visible so the Sunday ritual is clear; it only opens on Sunday. */}
           <PrimaryButton
-            title={sunday ? 'Save and reflect on your week' : 'Save and reflect on Sunday'}
+            title={sunday ? 'Save and share your week' : 'Save and share on Sunday'}
             onPress={() => setKeeping(true)}
             disabled={!sunday || count === 0 || !online}
             loading={publish.isPending}
             style={[{ marginTop: 20 }, !sunday && styles.waiting]}
           />
-          {!sunday ? (
-            <Text style={[type.caption, styles.footnote]}>Opens on Sunday. Missed it? You have until Tuesday.</Text>
-          ) : null}
+          {!sunday ? <SundayCountdown /> : null}
         </>
       ) : null}
       <KeepWeekSheet
@@ -178,6 +176,21 @@ function DayRow({ label, isToday, isFuture, snippets }: {
           <View style={styles.emptyDay}>{!isFuture ? <View style={styles.dash} /> : null}</View>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/** "Opens in 1d 4h 12m": ticks down to Sunday (the screen re-renders every 30s). */
+function SundayCountdown() {
+  const { days, hours, minutes } = untilSunday();
+  const parts = [days ? `${days}d` : null, days || hours ? `${hours}h` : null, `${String(minutes).padStart(days || hours ? 2 : 1, '0')}m`];
+  const left = parts.filter(Boolean).join(' ');
+  return (
+    <View style={styles.countdown} accessibilityLabel={`Opens on Sunday, in ${days} days ${hours} hours ${minutes} minutes`}>
+      <Clock size={13} color={colors.accent} strokeWidth={iconStroke} />
+      <Text style={styles.countdownText}>
+        Opens in <Text style={styles.countdownTime}>{left}</Text>
+      </Text>
     </View>
   );
 }
@@ -258,6 +271,9 @@ const styles = StyleSheet.create({
   thumb: { width: 64, height: 64 },
   // Up to three tight lines, so a thought reads as a thought rather than a few cut-off words.
   reflection: { marginTop: 3, fontSize: 15, lineHeight: 19 },
+  countdown: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10 },
+  countdownText: { fontSize: 14, color: colors.ink2 },
+  countdownTime: { color: colors.accent, fontWeight: '600', fontVariant: ['tabular-nums'] },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 7 },
   people: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 7 },
   faces: { flexDirection: 'row' },
@@ -270,5 +286,4 @@ const styles = StyleSheet.create({
   waiting: { backgroundColor: colors.ink3, opacity: 0.55 },
   emptyDay: { flex: 1, justifyContent: 'center' },
   dash: { width: 14, height: 1, backgroundColor: colors.hairlineStrong },
-  footnote: { textAlign: 'center', marginTop: 8 },
 });
