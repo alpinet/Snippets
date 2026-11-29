@@ -8,15 +8,17 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
  * The month this week sits in, with the week highlighted and today circled, so "Nov 16 – 22"
  * reads as a place on the calendar rather than a string of dates.
  */
-export function WeekCalendar({ weekStart, today }: { weekStart: ISODate; today: ISODate }) {
-  const d = parseISODate(today);
+export function WeekCalendar({ weekStart, today, label }: { weekStart: ISODate; today: ISODate; label?: string }) {
+  // The month that holds today when today is in this week, otherwise the month the week starts in.
+  const inWeek = today >= weekStart && today <= addDays(weekStart, 6);
+  const d = parseISODate(inWeek ? today : weekStart);
   const first = toISODate(new Date(d.getFullYear(), d.getMonth(), 1));
   const last = toISODate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
   const rows: ISODate[] = [];
   for (let w = weekStartOf(first); w <= last; w = addDays(w, 7)) rows.push(w);
 
   return (
-    <View style={styles.box} accessible accessibilityLabel={`This week, ${formatWeekRange(weekStart)}`}>
+    <View style={styles.box} accessible accessibilityLabel={label ?? `This week, ${formatWeekRange(weekStart)}`}>
       <Text style={styles.month}>{MONTHS[d.getMonth()]}</Text>
       {rows.map((w) => {
         const lit = w === weekStart;

@@ -7,8 +7,10 @@ import { PrimaryButton, TextButton } from './ui';
 import { WeekReflectionFields } from './WeekRating';
 
 /** Sunday's close: a summary, how the week was and what made it that way (both private, optional), then keep. */
-export function KeepWeekSheet({ visible, count, sharedCount, loading, onKeep, onClose }: {
-  visible: boolean; count: number; sharedCount: number; loading: boolean;
+export function KeepWeekSheet({
+  visible, count, sharedCount, loading, onKeep, onClose, title = 'How was your week?', action = 'Save and share',
+}: {
+  visible: boolean; count: number; sharedCount: number; loading: boolean; title?: string; action?: string;
   onKeep: (reflection: WeekReflection) => void; onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -28,7 +30,7 @@ export function KeepWeekSheet({ visible, count, sharedCount, loading, onKeep, on
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Not yet" />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
           <View style={styles.grabber} />
-          <Text style={type.prompt}>Keep your week?</Text>
+          <Text style={type.prompt}>{title}</Text>
           <Text style={[type.secondary, { marginTop: 6 }]}>{summary}</Text>
 
           <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 22 }}>
@@ -36,7 +38,7 @@ export function KeepWeekSheet({ visible, count, sharedCount, loading, onKeep, on
             <Text style={[type.small, { marginTop: 6, color: colors.ink2 }]}>Only you will see this, on your Lookback.</Text>
           </ScrollView>
 
-          <PrimaryButton title="Keep my week" onPress={() => onKeep(reflection)} loading={loading} style={{ marginTop: 22 }} />
+          <PrimaryButton title={action} onPress={() => onKeep(reflection)} loading={loading} style={{ marginTop: 22 }} />
           <View style={{ alignItems: 'center', marginTop: 14 }}>
             <TextButton title="Not yet" color={colors.ink2} onPress={onClose} />
           </View>

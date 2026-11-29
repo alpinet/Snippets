@@ -1,38 +1,35 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { CalendarDays, Check, ChevronRight, Clock, Shuffle, Sparkles } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, Clock, Lock, Sparkles } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CalendarView } from '../../components/CalendarView';
 import { MediaThumb } from '../../components/media';
+import { KeepWeekSheet } from '../../components/KeepWeekSheet';
+import { MomentCard } from '../../components/MomentCard';
+import { WeekCalendar } from '../../components/WeekCalendar';
 import {
-  Avatar, Badge, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
+  Avatar, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
-import { WEEK_RATINGS, kindEmoji, type MonthPicks, type Snippet, type Week } from '../../lib/api';
-import { KindTag, kindColor } from '../../components/KindTag';
-import { RatingChip } from '../../components/WeekRating';
+import { WEEK_RATINGS, kindEmoji, ratingMeta, type Week, type WeekReflection } from '../../lib/api';
+import { kindColor } from '../../components/KindTag';
 import {
-  aroundLastYear, monthToPick, peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
+  peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
 } from '../../lib/lookback';
 import { weekInsights } from '../../lib/insights';
-import { invalidateSnippets, keepPastWeek, useArchive, useMonthPicks, usePickMonth } from '../../lib/queries';
+import { invalidateSnippets, keepPastWeek, useArchive } from '../../lib/queries';
 import {
-  addDays, currentWeekStart, formatLongDate, formatMonth, formatWeekRange, monthKey, monthName, parseISODate, today,
+  addDays, currentWeekStart, formatDay, formatMonth, formatWeekRange, monthKey, parseISODate, today,
 } from '../../lib/week';
 import { colors, gutter, iconStroke, ratingColors, type } from '../../theme';
 
 type Entry =
-  | { kind: 'month'; key: string; label: string; pick?: Snippet }
+  | { kind: 'month'; key: string; label: string }
   | { kind: 'week'; key: string; week: Week }
-  | { kind: 'missed'; key: string; weekStart: string }
-  | { kind: 'lastMonth'; key: string; week: Week }
-  | { kind: 'random'; key: string; snippet: Snippet }
-  | { kind: 'lastYear'; key: string; snippet: Snippet };
+  | { kind: 'missed'; key: string; weekStart: string };
 
 export default function Lookback() {
   const archive = useArchive();
-  const picks = useMonthPicks();
-  const [shuffle, setShuffle] = useState(0);
   const [view, setView] = useState<Tab>('timeline');
 
   const past = useMemo(
@@ -43,32 +40,18 @@ export default function Lookback() {
   const all = useMemo(() => (archive.data ?? []).flatMap((w) => w.snippets), [archive.data]);
   const threads = useMemo(() => threadsForYear(all, parseISODate(today()).getFullYear()), [all]);
   const people = useMemo(() => peopleForYear(all, parseISODate(today()).getFullYear()), [all]);
-  const toPick = useMemo(() => monthToPick(all, picks.data ?? {}, today()), [all, picks.data]);
 
   const entries = useMemo(() => {
     const out: Entry[] = [];
-    const byId = new Map(past.flatMap((w) => w.snippets).map((s) => [s.id, s]));
-    const pickOf = (mk: string) => byId.get((picks.data ?? ({} as MonthPicks))[mk] ?? '');
-    const lastYear = aroundLastYear(past.flatMap((w) => w.snippets), today());
-    // "Around this time last month": the saved week nearest to four weeks ago (within a week).
-    const target = addDays(today(), -28);
-    const lastMonth = past
-      .filter((w) => Math.abs(daysBetween(w.weekStart, target)) <= 10 && w.weekStart <= target)
-      .sort((a, b) => Math.abs(daysBetween(a.weekStart, target)) - Math.abs(daysBetween(b.weekStart, target)))[0];
-
-    const pool = past.flatMap((w) => w.snippets).filter((s) => s.weekStart < addDays(currentWeekStart(), -14));
-    const random = pool.length ? pool[(hash(shuffle) + pool.length) % pool.length] : undefined;
-
     // Walk every week from last week back to your first saved one, so missed weeks
     // appear in place with a way to backfill them (§15).
     const byWeek = new Map(past.map((w) => [w.weekStart, w]));
     const earliest = past.length ? past[past.length - 1].weekStart : null;
     let lastMonthKey = '';
-    let saved = 0;
     for (let ws = addDays(currentWeekStart(), -7); earliest && ws >= earliest; ws = addDays(ws, -7)) {
       const mk = monthKey(ws);
       if (mk !== lastMonthKey) {
-        out.push({ kind: 'month', key: `m-${mk}`, label: formatMonth(ws), pick: pickOf(mk) });
+        out.push({ kind: 'month', key: `m-${mk}`, label: formatMonth(ws) });
         lastMonthKey = mk;
       }
       const w = byWeek.get(ws);
@@ -77,16 +60,9 @@ export default function Lookback() {
         continue;
       }
       out.push({ kind: 'week', key: ws, week: w });
-      // One memory at a time, after the most recent week: last year, else last month, else a random one.
-      if (saved === 0) {
-        if (lastYear) out.push({ kind: 'lastYear', key: 'last-year', snippet: lastYear });
-        else if (lastMonth && lastMonth.weekStart !== ws) out.push({ kind: 'lastMonth', key: 'last-month', week: lastMonth });
-        else if (random) out.push({ kind: 'random', key: 'random', snippet: random });
-      }
-      saved += 1;
     }
     return out;
-  }, [past, shuffle, picks.data]);
+  }, [past]);
 
   return (
     <Screen
@@ -130,11 +106,10 @@ export default function Lookback() {
             <CalendarView snippets={all} />
           ) : (
             <>
-              {toPick ? <MonthPickCard month={toPick.month} snippets={toPick.snippets} /> : null}
               <View style={styles.timeline}>
                 <View style={styles.rail} />
                 {entries.map((e) => (
-                  <TimelineEntry key={e.key} entry={e} onShuffle={() => setShuffle((n) => n + 1)} />
+                  <TimelineEntry key={e.key} entry={e} />
                 ))}
               </View>
             </>
@@ -150,15 +125,6 @@ export default function Lookback() {
   );
 }
 
-function daysBetween(a: string, b: string) {
-  return (new Date(a).getTime() - new Date(b).getTime()) / 86_400_000;
-}
-function hash(n: number) {
-  // Stable per shuffle press, different per day so it feels fresh.
-  const seed = Number(today().replace(/-/g, '')) + n * 7919;
-  return Math.abs((seed * 2654435761) % 2 ** 31);
-}
-
 function Row({ dot = true, children }: { dot?: boolean; children: ReactNode }) {
   return (
     <View style={styles.row}>
@@ -171,25 +137,18 @@ function Row({ dot = true, children }: { dot?: boolean; children: ReactNode }) {
 const openMoment = (id: string, note = false) =>
   router.push({ pathname: '/snippet/[id]', params: note ? { id, note: '1' } : { id } });
 
-function TimelineEntry({ entry, onShuffle }: { entry: Entry; onShuffle: () => void }) {
+function TimelineEntry({ entry }: { entry: Entry }) {
   switch (entry.kind) {
     case 'month':
       return (
         <View style={[styles.row, { marginTop: 10, marginBottom: 8 }]}>
           <Text style={type.label}>{entry.label}</Text>
-          {entry.pick ? (
-            <Pressable onPress={() => openMoment(entry.pick!.id)} hitSlop={6}>
-              <Text style={[type.small, { marginTop: 3 }]} numberOfLines={1}>
-                Stood out: <Text style={{ color: colors.ink }}>{entry.pick.title || 'a moment'}</Text>
-              </Text>
-            </Pressable>
-          ) : null}
         </View>
       );
     case 'week':
       return (
         <Row>
-          <WeekCard week={entry.week} />
+          <WeekEntry week={entry.week} />
         </Row>
       );
     case 'missed':
@@ -204,78 +163,7 @@ function TimelineEntry({ entry, onShuffle }: { entry: Entry; onShuffle: () => vo
           </Pressable>
         </Row>
       );
-    case 'lastMonth':
-      return (
-        <Row>
-          <View style={{ gap: 8, flex: 1 }}>
-            <Badge label="Around this time last month" />
-            <WeekCard week={entry.week} showTitle={false} />
-            {entry.week.snippets[0] ? <NoticePrompt snippetId={entry.week.snippets[0].id} /> : null}
-          </View>
-        </Row>
-      );
-    case 'lastYear':
-      return (
-        <Row>
-          <View style={{ gap: 8, flex: 1 }}>
-            <Badge label="Around this time last year" />
-            <ResurfacedMoment snippet={entry.snippet} />
-          </View>
-        </Row>
-      );
-    case 'random':
-      return (
-        <Row>
-          <View style={{ gap: 8, flex: 1 }}>
-            <Badge
-              label="Random memory"
-              variant="outline"
-              onPress={onShuffle}
-              icon={<Shuffle size={14} color={colors.accent} strokeWidth={iconStroke} />}
-            />
-            <ResurfacedMoment snippet={entry.snippet} />
-          </View>
-        </Row>
-      );
   }
-}
-
-/** Resurfacing asks a question instead of only showing photos. */
-function NoticePrompt({ snippetId }: { snippetId: string }) {
-  return (
-    <View style={styles.notice}>
-      <Text style={[type.preview, { flex: 1 }]}>
-        Looking back, what do you notice?
-      </Text>
-      <TextButton title="Add a note" onPress={() => openMoment(snippetId, true)} style={{ fontSize: 15 }} />
-    </View>
-  );
-}
-
-function ResurfacedMoment({ snippet }: { snippet: Snippet }) {
-  const latest = snippet.notes[snippet.notes.length - 1];
-  return (
-    <>
-      <Card style={styles.randomCard} onPress={() => openMoment(snippet.id)}>
-        {snippet.media[0] ? <MediaThumb item={snippet.media[0]} style={styles.randomThumb} rounded={12} /> : null}
-        <View style={{ flex: 1 }}>
-          <Text style={type.cardTitle} numberOfLines={2}>{snippet.title || 'A moment'}</Text>
-          <Text style={[type.small, { marginTop: 3 }]}>{formatLongDate(snippet.happenedOn)}</Text>
-          {snippet.kinds.length ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-            {snippet.kinds.map((k) => <KindTag key={k} kind={k} />)}
-            </View>
-          ) : null}
-          {latest ? (
-            <Text style={[type.preview, { marginTop: 6 }]} numberOfLines={2}>
-              “{latest.body}”
-            </Text>
-          ) : null}
-        </View>
-      </Card>
-      <NoticePrompt snippetId={snippet.id} />
-    </>
-  );
 }
 
 /** "Your firsts this year": one card per kind you've used, two to a row. Never a number to beat. */
@@ -470,86 +358,83 @@ function People({ people }: { people: PersonThread[] }) {
   );
 }
 
-/** "Which moment stood out this month?" Pick one, or let it pass. */
-function MonthPickCard({ month, snippets }: { month: string; snippets: Snippet[] }) {
-  const pick = usePickMonth();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const isThisMonth = month === monthKey(today());
-  return (
-    <Card style={styles.monthPick}>
-      <Text style={type.prompt}>
-        Which moment stood out {isThisMonth ? 'this month' : `in ${monthName(`${month}-01`)}`}?
-      </Text>
-      <Text style={[type.secondary, { marginTop: 2 }]}>Pick one to remember the month by.</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, marginTop: 14 }}>
-        {snippets.map((s) => {
-          const selected = chosen === s.id;
-          return (
-            <Pressable
-              key={s.id}
-              onPress={() => setChosen(selected ? null : s.id)}
-              style={{ width: 92 }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={s.title || formatLongDate(s.happenedOn)}
-            >
-              <View style={[styles.pickThumb, selected && styles.pickThumbOn]}>
-                {s.media[0] ? <MediaThumb item={s.media[0]} style={{ width: 86, height: 86 }} rounded={10} showPlay={false} /> : null}
-                {selected ? (
-                  <View style={styles.pickCheck}>
-                    <Check size={14} color={colors.accentInk} strokeWidth={2.5} />
-                  </View>
-                ) : null}
-              </View>
-              <Text style={[type.small, { marginTop: 6, color: colors.ink }]} numberOfLines={2}>{s.title || 'A moment'}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-      <View style={{ alignItems: 'flex-end', marginTop: 8 }}>
-        <TextButton
-          title="This one"
-          disabled={!chosen || pick.isPending}
-          onPress={() => chosen && pick.mutate({ month, snippetId: chosen })}
-        />
-      </View>
-    </Card>
+/**
+ * A week on the timeline: its place on the calendar, then how you said it went (a tinted panel,
+ * your own words about the whole week), then the moments themselves as cards.
+ */
+function WeekEntry({ week }: { week: Week }) {
+  const [sheet, setSheet] = useState(false);
+  const backfill = useMutation({
+    mutationFn: (reflection?: WeekReflection) => keepPastWeek(week.weekStart, reflection),
+    onSuccess: async () => {
+      setSheet(false);
+      await invalidateSnippets();
+    },
+  });
+  const moments = useMemo(
+    () => [...week.snippets].sort((a, b) => a.happenedOn.localeCompare(b.happenedOn)),
+    [week.snippets],
   );
-}
-
-function WeekCard({ week, showTitle = true }: { week: Week; showTitle?: boolean }) {
-  const backfill = useMutation({ mutationFn: () => keepPastWeek(week.weekStart), onSuccess: invalidateSnippets });
-  const covers = week.snippets.map((s) => s.media[0]).filter(Boolean).slice(0, 3);
-  const n = week.snippets.length;
-  // Your archive counts your moments, never other people's replies.
-  const justForMe = week.snippets.filter((s) => s.visibility === 'private').length;
+  const n = moments.length;
+  const shared = moments.filter((s) => s.visibility === 'friends').length;
   const unshared = week.status === 'draft';
+  const meta = ratingMeta(week.rating);
+  const tint = week.rating ? ratingColors[week.rating] : colors.hairlineStrong;
+  const openWeek = () => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } });
 
   return (
-    <Card
-      style={styles.weekCard}
-      onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
-    >
-      {showTitle ? <Text style={[type.cardTitle, { fontSize: 17, marginBottom: 10 }]}>{formatWeekRange(week.weekStart)}</Text> : null}
-      {week.rating ? <View style={{ marginBottom: 8 }}><RatingChip rating={week.rating} /></View> : null}
-      {week.line ? (
-        <Text style={[type.quote, { marginBottom: 10 }]} numberOfLines={3}>“{week.line}”</Text>
+    <View style={{ flex: 1 }}>
+      <Pressable onPress={openWeek} style={({ pressed }) => [styles.weekHead, pressed && { opacity: 0.7 }]}>
+        <WeekCalendar weekStart={week.weekStart} today={today()} label={`Week of ${formatWeekRange(week.weekStart)}`} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.weekTitle}>{formatWeekRange(week.weekStart)}</Text>
+          <Text style={[type.small, { marginTop: 2 }]}>
+            {n} {n === 1 ? 'moment' : 'moments'}
+            {unshared ? ' · not kept yet' : shared ? ` · ${shared === n ? 'all' : shared} shared` : ' · just for you'}
+          </Text>
+        </View>
+        <ChevronRight size={18} color={colors.ink3} strokeWidth={iconStroke} />
+      </Pressable>
+
+      {meta || week.line ? (
+        <Pressable
+          onPress={openWeek}
+          style={[styles.summary, { borderLeftColor: tint, backgroundColor: `${tint}1A` }]}
+          accessibilityLabel={`${meta ? `${meta.label} week. ` : ''}${week.line ?? ''}`}
+        >
+          <View style={styles.summaryHead}>
+            {meta ? <View style={[styles.summaryDot, { backgroundColor: tint }]} /> : null}
+            <Text style={styles.summaryLabel}>{meta ? `${meta.label} week` : 'Your week'}</Text>
+            <Lock size={11} color={colors.ink3} strokeWidth={iconStroke} />
+          </View>
+          {week.line ? (
+            <Text style={[type.quote, { marginTop: 6 }]} numberOfLines={4}>“{week.line}”</Text>
+          ) : null}
+        </Pressable>
       ) : null}
-      <View style={styles.strip}>
-        {covers.map((m) => (
-          <MediaThumb key={m.id} item={m} style={styles.stripThumb} rounded={10} showPlay={false} />
+
+      <View style={{ gap: 10 }}>
+        {moments.map((s) => (
+          <MomentCard key={s.id} snippet={s} day={formatDay(s.happenedOn)} onPress={() => openMoment(s.id)} />
         ))}
       </View>
-      <View style={styles.meta}>
-        <Text style={type.small}>
-          {n} {n === 1 ? 'moment' : 'moments'}
-          {unshared ? ' · not kept yet' : justForMe ? ` · ${justForMe === n ? 'all' : justForMe} just for you` : ''}
-        </Text>
-        {unshared ? (
-          <TextButton title="Keep this week" onPress={() => backfill.mutate()} disabled={backfill.isPending} style={{ fontSize: 15 }} />
-        ) : null}
-      </View>
-    </Card>
+
+      {unshared ? (
+        <View style={{ alignItems: 'flex-start', marginTop: 8 }}>
+          <TextButton title="Keep this week" onPress={() => setSheet(true)} disabled={backfill.isPending} style={{ fontSize: 15 }} />
+        </View>
+      ) : null}
+      <KeepWeekSheet
+        visible={sheet}
+        count={n}
+        sharedCount={shared}
+        loading={backfill.isPending}
+        title={`How was ${formatWeekRange(week.weekStart)}?`}
+        action="Keep this week"
+        onKeep={(reflection) => backfill.mutate(reflection)}
+        onClose={() => setSheet(false)}
+      />
+    </View>
   );
 }
 
@@ -608,7 +493,13 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: 'rgba(120, 100, 88, 0.55)',
   },
-  weekCard: { padding: 16 },
+  weekHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
+  weekTitle: { fontSize: 19, fontWeight: '600', color: colors.ink },
+  // The week's own summary: a tinted panel, not a card, so it never reads as another moment.
+  summary: { borderLeftWidth: 3, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 10 },
+  summaryHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  summaryDot: { width: 8, height: 8, borderRadius: 4 },
+  summaryLabel: { fontSize: 12, fontWeight: '700', color: colors.ink2, letterSpacing: 0.4, textTransform: 'uppercase' },
   missed: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -632,12 +523,6 @@ const styles = StyleSheet.create({
   tabTextOn: { color: colors.ink, fontWeight: '600' },
   tabBar: { alignSelf: 'stretch', marginHorizontal: 18, height: 2.5, borderRadius: 2, marginTop: 6 },
   tabBarOn: { backgroundColor: colors.accent },
-  strip: { flexDirection: 'row', gap: 10 },
-  stripThumb: { width: 84, height: 84 },
-  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
-  randomCard: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  randomThumb: { width: 72, height: 72 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
   threads: { marginHorizontal: -gutter },
   person: { width: 76, alignItems: 'center', gap: 4 },
   personName: { fontSize: 13, color: colors.ink, maxWidth: 76, textAlign: 'center', marginTop: 2 },
@@ -673,18 +558,4 @@ const styles = StyleSheet.create({
   thread: { padding: 12 },
   threadThumbs: { flexDirection: 'row', gap: 4 },
   threadThumb: { flex: 1, aspectRatio: 1 },
-  monthPick: { padding: 18, marginBottom: 20 },
-  pickThumb: { width: 92, height: 92, borderRadius: 13, padding: 3, borderWidth: 1.5, borderColor: 'transparent' },
-  pickThumbOn: { borderColor: colors.accent },
-  pickCheck: {
-    position: 'absolute',
-    right: 6,
-    top: 6,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });
