@@ -1,13 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, Clock, Sparkles } from 'lucide-react-native';
-import { useMemo, useState, type ReactNode } from 'react';
+import { CalendarDays, ChevronRight, Clock, Sparkles } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CalendarView } from '../../components/CalendarView';
 import { MediaThumb } from '../../components/media';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
-import { MomentCard } from '../../components/MomentCard';
-import { WeekGlyph } from '../../components/WeekGlyph';
 import {
   Avatar, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
@@ -19,7 +17,7 @@ import {
 import { weekInsights } from '../../lib/insights';
 import { invalidateSnippets, keepPastWeek, useArchive } from '../../lib/queries';
 import {
-  addDays, currentWeekStart, formatDay, formatMonth, formatWeekRange, monthKey, parseISODate, today,
+  addDays, currentWeekStart, formatWeekRange, monthKey, monthName, parseISODate, today,
 } from '../../lib/week';
 import { colors, gutter, iconStroke, ratingColors, type } from '../../theme';
 
@@ -51,7 +49,7 @@ export default function Lookback() {
     for (let ws = addDays(currentWeekStart(), -7); earliest && ws >= earliest; ws = addDays(ws, -7)) {
       const mk = monthKey(ws);
       if (mk !== lastMonthKey) {
-        out.push({ kind: 'month', key: `m-${mk}`, label: formatMonth(ws) });
+        out.push({ kind: 'month', key: `m-${mk}`, label: monthDividerLabel(ws) });
         lastMonthKey = mk;
       }
       const w = byWeek.get(ws);
@@ -109,10 +107,9 @@ export default function Lookback() {
             <CalendarView snippets={all} />
           ) : (
             <>
-              <View style={styles.timeline}>
-                <View style={styles.rail} />
-                {entries.map((e) => (
-                  <TimelineEntry key={e.key} entry={e} />
+              <View>
+                {entries.map((e, i) => (
+                  <TimelineEntry key={e.key} entry={e} first={entries[i - 1]?.kind === 'month'} />
                 ))}
               </View>
             </>
@@ -128,44 +125,38 @@ export default function Lookback() {
   );
 }
 
+function monthDividerLabel(ws: string) {
+  const d = parseISODate(ws);
+  const name = monthName(ws);
+  return d.getFullYear() === parseISODate(today()).getFullYear() ? name : `${name} ${d.getFullYear()}`;
+}
+
 function daysBetween(a: string, b: string) {
   return (parseISODate(a).getTime() - parseISODate(b).getTime()) / 86_400_000;
 }
 
-function Row({ dot = true, children }: { dot?: boolean; children: ReactNode }) {
-  return (
-    <View style={styles.row}>
-      {dot ? <View style={styles.dot} /> : null}
-      {children}
-    </View>
-  );
-}
+const openMoment = (id: string) => router.push({ pathname: '/snippet/[id]', params: { id } });
 
-const openMoment = (id: string, note = false) =>
-  router.push({ pathname: '/snippet/[id]', params: note ? { id, note: '1' } : { id } });
-
-function TimelineEntry({ entry }: { entry: Entry }) {
+function TimelineEntry({ entry, first }: { entry: Entry; first: boolean }) {
   switch (entry.kind) {
     case 'month':
       return (
-        <View style={[styles.row, { marginTop: 10, marginBottom: 8 }]}>
-          <Text style={type.label}>{entry.label}</Text>
+        <View style={styles.monthDivider}>
+          <Text style={styles.monthName}>{entry.label}</Text>
+          <View style={styles.monthRule} />
         </View>
       );
     case 'week':
-      return (
-        <Row>
-          <WeekEntry week={entry.week} />
-        </Row>
-      );
+      return <WeekEntry week={entry.week} first={first} />;
     case 'missed': {
       const weeks = Math.round(daysBetween(entry.until, entry.from) / 7) + 1;
+      const range = weeks === 1
+        ? formatWeekRange(entry.from)
+        : `${formatWeekRange(entry.from).split(' – ')[0]} – ${formatWeekRange(entry.until).split(' – ')[1]}`;
       return (
-        <View style={styles.missedRow}>
-          <View style={styles.missedDot} />
-          <Text style={[type.small, { flex: 1 }]}>
-            {weeks === 1 ? formatWeekRange(entry.from) : `${formatWeekRange(entry.from).split(' – ')[0]} – ${formatWeekRange(entry.until).split(' – ')[1]}`}
-            {weeks > 1 ? ` · ${weeks} quiet weeks` : ' · a quiet week'}
+        <View style={[styles.week, styles.quiet, first && styles.firstInMonth]}>
+          <Text style={[styles.quietText, { flex: 1 }]}>
+            {range} · {weeks > 1 ? `${weeks} quiet weeks` : 'a quiet week'}
           </Text>
           <TextButton
             title="Add"
@@ -371,12 +362,12 @@ function People({ people }: { people: PersonThread[] }) {
 }
 
 /**
- * A week on the timeline, as one summary card: a small calendar, the dates, how you said it went
- * (tinted in the week's colour), and its photos. The moments themselves open underneath on tap.
+ * A week on the timeline: its dates as the heading with how it was beside them, your line about the
+ * week, then its moments as a row of photos. Each photo opens its moment; the dates open the week.
  */
-function WeekEntry({ week }: { week: Week }) {
+function WeekEntry({ week, first }: { week: Week; first: boolean }) {
+  const { width } = useWindowDimensions();
   const [sheet, setSheet] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const backfill = useMutation({
     mutationFn: (reflection?: WeekReflection) => keepPastWeek(week.weekStart, reflection),
     onSuccess: async () => {
@@ -392,63 +383,55 @@ function WeekEntry({ week }: { week: Week }) {
   const shared = moments.filter((s) => s.visibility === 'friends').length;
   const unshared = week.status === 'draft';
   const meta = ratingMeta(week.rating);
-  const tint = week.rating ? ratingColors[week.rating] : colors.accent;
-  const covers = moments.map((s) => s.media[0]).filter(Boolean);
-  const Chevron = expanded ? ChevronUp : ChevronDown;
+  // Always three to a row, so photos line up from week to week.
+  const tile = Math.floor((width - gutter * 2 - PHOTO_GAP * 2) / 3);
 
   return (
-    <View style={{ flex: 1 }}>
-      <Card style={styles.weekCard} onPress={() => setExpanded((e) => !e)}>
-        <View style={styles.weekHead}>
-          <WeekGlyph weekStart={week.weekStart} color={tint} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.weekTitle}>{formatWeekRange(week.weekStart)}</Text>
-            <Text style={[type.small, { marginTop: 1 }]}>
-              {meta ? <Text style={{ color: tint, fontWeight: '600' }}>{meta.label} week · </Text> : null}
-              {n} {n === 1 ? 'moment' : 'moments'}
-              {unshared ? ' · not kept yet' : ''}
-            </Text>
+    <View style={[styles.week, first && styles.firstInMonth]}>
+      <Pressable
+        onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
+        style={({ pressed }) => [styles.weekHead, pressed && { opacity: 0.6 }]}
+        accessibilityRole="button"
+        accessibilityLabel={`Week of ${formatWeekRange(week.weekStart)}${meta ? `, ${meta.label.toLowerCase()} week` : ''}`}
+      >
+        <Text style={styles.weekDates}>{formatWeekRange(week.weekStart)}</Text>
+        {meta && week.rating ? (
+          <View style={styles.rating}>
+            <View style={[styles.ratingDot, { backgroundColor: ratingColors[week.rating] }]} />
+            <Text style={styles.ratingText}>{meta.label}</Text>
           </View>
-        </View>
-
-        {week.line ? (
-          <View style={[styles.summary, { backgroundColor: `${tint}1A`, borderLeftColor: tint }]}>
-            <Text style={[type.quote, styles.summaryText]} numberOfLines={3}>“{week.line}”</Text>
-          </View>
+        ) : unshared ? (
+          <Text style={styles.ratingText}>Not kept yet</Text>
         ) : null}
+      </Pressable>
+      {week.line ? <Text style={styles.line}>{week.line}</Text> : null}
 
-        <View style={styles.footer}>
-          <View style={styles.covers}>
-            {(expanded ? [] : covers.slice(0, 3)).map((m, i) => (
-              <View key={m.id} style={[styles.cover, i > 0 && { marginLeft: -10 }]}>
-                <MediaThumb item={m} style={styles.coverImg} rounded={8} showPlay={false} />
+      <View style={styles.photos}>
+        {moments.map((s) => (
+          <Pressable
+            key={s.id}
+            onPress={() => openMoment(s.id)}
+            style={({ pressed }) => [{ width: tile, height: tile }, pressed && { opacity: 0.8 }]}
+            accessibilityLabel={s.title || 'A moment'}
+          >
+            {s.media[0] ? (
+              <MediaThumb item={s.media[0]} style={{ width: tile, height: tile }} rounded={10} showPlay={false} />
+            ) : (
+              <View style={[styles.noPhoto, { width: tile, height: tile }]}>
+                <Text style={styles.noPhotoText} numberOfLines={3}>{s.title || 'A moment'}</Text>
               </View>
-            ))}
-          </View>
-          <View style={styles.toggle}>
-            <Text style={styles.toggleText}>{expanded ? 'Hide' : n === 1 ? 'Show moment' : `Show ${n} moments`}</Text>
-            <Chevron size={15} color={colors.accent} strokeWidth={2} />
-          </View>
-        </View>
-      </Card>
-
-      {expanded ? (
-        <View style={styles.moments}>
-          {moments.map((s) => (
-            <MomentCard key={s.id} snippet={s} day={formatDay(s.happenedOn)} onPress={() => openMoment(s.id)} />
-          ))}
-          <TextButton
-            title="Open the week"
-            onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
-            style={{ fontSize: 15, alignSelf: 'flex-start' }}
-          />
-        </View>
-      ) : null}
+            )}
+          </Pressable>
+        ))}
+      </View>
 
       {unshared ? (
-        <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
-          <TextButton title="Keep this week" onPress={() => setSheet(true)} disabled={backfill.isPending} style={{ fontSize: 15 }} />
-        </View>
+        <TextButton
+          title="Keep this week"
+          onPress={() => setSheet(true)}
+          disabled={backfill.isPending}
+          style={{ fontSize: 15, marginTop: 10, alignSelf: 'flex-start' }}
+        />
       ) : null}
       <KeepWeekSheet
         visible={sheet}
@@ -496,53 +479,27 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (v: Tab) => void }) {
 }
 
 const GRID_GAP = 10;
-const RAIL_X = 6;
+const PHOTO_GAP = 6;
 
 const styles = StyleSheet.create({
-  timeline: { position: 'relative', paddingLeft: 26 },
-  rail: {
-    position: 'absolute',
-    left: RAIL_X,
-    top: 8,
-    bottom: 8,
-    width: 1.5,
-    borderRadius: 1,
-    backgroundColor: 'rgba(120, 100, 88, 0.35)',
-  },
-  row: { marginBottom: 22, position: 'relative' },
-  dot: {
-    position: 'absolute',
-    left: -26 + RAIL_X - 3.25,
-    top: 30,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: 'rgba(120, 100, 88, 0.55)',
-  },
-  weekCard: { padding: 14 },
-  weekHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  weekTitle: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  // The week's own summary: a tinted strip in the week's colour, so it never reads as another moment.
-  summary: { borderLeftWidth: 3, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 10, marginTop: 12 },
-  summaryText: { fontSize: 16, lineHeight: 21 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
-  covers: { flexDirection: 'row' },
-  cover: { borderRadius: 10, borderWidth: 2, borderColor: colors.card },
-  coverImg: { width: 40, height: 40 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  toggleText: { fontSize: 14, fontWeight: '500', color: colors.accent },
-  moments: { gap: 8, marginTop: 8, paddingLeft: 12 },
-  missedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 18, position: 'relative' },
-  missedDot: {
-    position: 'absolute',
-    left: -26 + RAIL_X - 2.5,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: 'rgba(120, 100, 88, 0.45)',
-    backgroundColor: colors.bg,
-  },
+  // Month names as quiet dividers between the weeks.
+  monthDivider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 30, marginBottom: 12 },
+  monthName: { fontFamily: type.screenTitle.fontFamily, fontSize: 26, fontWeight: '600', color: colors.ink, letterSpacing: -0.3 },
+  monthRule: { flex: 1, height: 1, backgroundColor: colors.accent, opacity: 0.35 },
+  week: { paddingTop: 14, paddingBottom: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairlineStrong },
+  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  weekDates: { fontSize: 17, fontWeight: '600', color: colors.ink },
+  rating: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ratingDot: { width: 8, height: 8, borderRadius: 4 },
+  ratingText: { fontSize: 14, color: colors.ink2 },
+  line: { fontFamily: type.quote.fontFamily, fontSize: 17, lineHeight: 23, color: colors.ink, marginTop: 4 },
+  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: PHOTO_GAP, marginTop: 12 },
+  noPhoto: { borderRadius: 10, backgroundColor: colors.fill, padding: 10, justifyContent: 'flex-end' },
+  noPhotoText: { fontSize: 13, fontWeight: '500', color: colors.ink2 },
+  // The month name already separates the first week, so it needs no rule above it.
+  firstInMonth: { borderTopWidth: 0, paddingTop: 4 },
+  quiet: { flexDirection: 'row', alignItems: 'center', paddingBottom: 14 },
+  quietText: { fontSize: 14, color: colors.ink3 },
   tabs: {
     flexDirection: 'row',
     marginHorizontal: -gutter,
