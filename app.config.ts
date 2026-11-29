@@ -134,7 +134,7 @@ const base: ExpoConfig = {
     "package": "com.snippets.app",
     "versionCode": 1,
     "adaptiveIcon": {
-      "backgroundColor": "#A85436",
+      "backgroundColor": "#FBF3EC",
       "foregroundImage": "./assets/android-icon-foreground.png",
       "backgroundImage": "./assets/android-icon-background.png",
       "monochromeImage": "./assets/android-icon-monochrome.png"
