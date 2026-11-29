@@ -108,8 +108,8 @@ export default function Lookback() {
           ) : (
             <>
               <View>
-                {entries.map((e, i) => (
-                  <TimelineEntry key={e.key} entry={e} first={entries[i - 1]?.kind === 'month'} />
+                {entries.map((e) => (
+                  <TimelineEntry key={e.key} entry={e} />
                 ))}
               </View>
             </>
@@ -137,7 +137,7 @@ function daysBetween(a: string, b: string) {
 
 const openMoment = (id: string) => router.push({ pathname: '/snippet/[id]', params: { id } });
 
-function TimelineEntry({ entry, first }: { entry: Entry; first: boolean }) {
+function TimelineEntry({ entry }: { entry: Entry }) {
   switch (entry.kind) {
     case 'month':
       return (
@@ -147,23 +147,22 @@ function TimelineEntry({ entry, first }: { entry: Entry; first: boolean }) {
         </View>
       );
     case 'week':
-      return <WeekEntry week={entry.week} first={first} />;
+      return <WeekEntry week={entry.week} />;
     case 'missed': {
       const weeks = Math.round(daysBetween(entry.until, entry.from) / 7) + 1;
       const range = weeks === 1
         ? formatWeekRange(entry.from)
         : `${formatWeekRange(entry.from).split(' – ')[0]} – ${formatWeekRange(entry.until).split(' – ')[1]}`;
       return (
-        <View style={[styles.week, styles.quiet, first && styles.firstInMonth]}>
-          <Text style={[styles.quietText, { flex: 1 }]}>
-            {range} · {weeks > 1 ? `${weeks} quiet weeks` : 'a quiet week'}
+        <Pressable
+          onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: entry.until } })}
+          style={({ pressed }) => [styles.quiet, pressed && { opacity: 0.6 }]}
+          accessibilityLabel={`${range}, ${weeks > 1 ? `${weeks} quiet weeks` : 'a quiet week'}. Add moments`}
+        >
+          <Text style={styles.quietText}>
+            {range} · {weeks > 1 ? `${weeks} quiet weeks` : 'a quiet week'} · <Text style={styles.quietAdd}>Add</Text>
           </Text>
-          <TextButton
-            title="Add"
-            onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: entry.until } })}
-            style={{ fontSize: 14 }}
-          />
-        </View>
+        </Pressable>
       );
     }
   }
@@ -365,7 +364,7 @@ function People({ people }: { people: PersonThread[] }) {
  * A week on the timeline: its dates as the heading with how it was beside them, your line about the
  * week, then its moments as a row of photos. Each photo opens its moment; the dates open the week.
  */
-function WeekEntry({ week, first }: { week: Week; first: boolean }) {
+function WeekEntry({ week }: { week: Week }) {
   const { width } = useWindowDimensions();
   const [sheet, setSheet] = useState(false);
   const backfill = useMutation({
@@ -383,11 +382,11 @@ function WeekEntry({ week, first }: { week: Week; first: boolean }) {
   const shared = moments.filter((s) => s.visibility === 'friends').length;
   const unshared = week.status === 'draft';
   const meta = ratingMeta(week.rating);
-  // Always three to a row, so photos line up from week to week.
-  const tile = Math.floor((width - gutter * 2 - PHOTO_GAP * 2) / 3);
+  const edge = week.rating ? ratingColors[week.rating] : colors.hairlineStrong;
+  const inner = width - gutter * 2 - EDGE_W - EDGE_PAD;
 
   return (
-    <View style={[styles.week, first && styles.firstInMonth]}>
+    <View style={[styles.week, { borderLeftColor: edge }]}>
       <Pressable
         onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
         style={({ pressed }) => [styles.weekHead, pressed && { opacity: 0.6 }]}
@@ -406,24 +405,7 @@ function WeekEntry({ week, first }: { week: Week; first: boolean }) {
       </Pressable>
       {week.line ? <Text style={styles.line}>{week.line}</Text> : null}
 
-      <View style={styles.photos}>
-        {moments.map((s) => (
-          <Pressable
-            key={s.id}
-            onPress={() => openMoment(s.id)}
-            style={({ pressed }) => [{ width: tile, height: tile }, pressed && { opacity: 0.8 }]}
-            accessibilityLabel={s.title || 'A moment'}
-          >
-            {s.media[0] ? (
-              <MediaThumb item={s.media[0]} style={{ width: tile, height: tile }} rounded={10} showPlay={false} />
-            ) : (
-              <View style={[styles.noPhoto, { width: tile, height: tile }]}>
-                <Text style={styles.noPhotoText} numberOfLines={3}>{s.title || 'A moment'}</Text>
-              </View>
-            )}
-          </Pressable>
-        ))}
-      </View>
+      <WeekPhotos moments={moments} width={inner} />
 
       {unshared ? (
         <TextButton
@@ -445,6 +427,54 @@ function WeekEntry({ week, first }: { week: Week; first: boolean }) {
       />
     </View>
   );
+}
+
+/**
+ * A week's photos filling the width: one goes wide, two split in half, three make a mosaic
+ * (the first large, the other two stacked beside it). Each opens its moment.
+ */
+function WeekPhotos({ moments, width }: { moments: Week['snippets']; width: number }) {
+  const g = PHOTO_GAP;
+  let boxes: { w: number; h: number }[];
+  if (moments.length === 1) boxes = [{ w: width, h: Math.round(width * 0.62) }];
+  else if (moments.length === 2) {
+    const w = (width - g) / 2;
+    boxes = [{ w, h: w }, { w, h: w }];
+  } else {
+    const small = (width - g) / 3;
+    const big = width - g - small;
+    boxes = [{ w: big, h: small * 2 + g }, { w: small, h: small }, { w: small, h: small }];
+  }
+  const tile = (i: number) => {
+    const s = moments[i];
+    const { w, h } = boxes[i];
+    return (
+      <Pressable
+        key={s.id}
+        onPress={() => openMoment(s.id)}
+        style={({ pressed }) => [{ width: w, height: h }, pressed && { opacity: 0.85 }]}
+        accessibilityLabel={s.title || 'A moment'}
+      >
+        {s.media[0] ? (
+          <MediaThumb item={s.media[0]} style={{ width: w, height: h }} rounded={10} showPlay={false} />
+        ) : (
+          <View style={[styles.noPhoto, { width: w, height: h }]}>
+            <Text style={styles.noPhotoText} numberOfLines={3}>{s.title || 'A moment'}</Text>
+          </View>
+        )}
+      </Pressable>
+    );
+  };
+  if (!moments.length) return null;
+  if (moments.length >= 3) {
+    return (
+      <View style={[styles.photos, { flexWrap: 'nowrap' }]}>
+        {tile(0)}
+        <View style={{ gap: g }}>{[1, 2].map(tile)}</View>
+      </View>
+    );
+  }
+  return <View style={styles.photos}>{moments.map((_, i) => tile(i))}</View>;
 }
 
 type Tab = 'timeline' | 'threads' | 'calendar';
@@ -479,14 +509,17 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (v: Tab) => void }) {
 }
 
 const GRID_GAP = 10;
-const PHOTO_GAP = 6;
+const PHOTO_GAP = 5;
+const EDGE_W = 3;
+const EDGE_PAD = 12;
 
 const styles = StyleSheet.create({
   // Month names as quiet dividers between the weeks.
-  monthDivider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 30, marginBottom: 12 },
+  monthDivider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, marginBottom: 16 },
   monthName: { fontFamily: type.screenTitle.fontFamily, fontSize: 26, fontWeight: '600', color: colors.ink, letterSpacing: -0.3 },
   monthRule: { flex: 1, height: 1, backgroundColor: colors.accent, opacity: 0.35 },
-  week: { paddingTop: 14, paddingBottom: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairlineStrong },
+  // The rating colour runs down the week's edge; the gap between weeks is larger than any gap inside one.
+  week: { borderLeftWidth: EDGE_W, paddingLeft: EDGE_PAD, paddingVertical: 2, marginBottom: 30 },
   weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   weekDates: { fontSize: 17, fontWeight: '600', color: colors.ink },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -496,10 +529,20 @@ const styles = StyleSheet.create({
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: PHOTO_GAP, marginTop: 12 },
   noPhoto: { borderRadius: 10, backgroundColor: colors.fill, padding: 10, justifyContent: 'flex-end' },
   noPhotoText: { fontSize: 13, fontWeight: '500', color: colors.ink2 },
-  // The month name already separates the first week, so it needs no rule above it.
-  firstInMonth: { borderTopWidth: 0, paddingTop: 4 },
-  quiet: { flexDirection: 'row', alignItems: 'center', paddingBottom: 14 },
-  quietText: { fontSize: 14, color: colors.ink3 },
+  // Quiet weeks are a centred marker, a different shape from a week, so they never read as a caption.
+  quiet: {
+    alignSelf: 'center',
+    marginTop: -6,
+    marginBottom: 30,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.hairlineStrong,
+  },
+  quietText: { fontSize: 13, color: colors.ink3 },
+  quietAdd: { color: colors.accent, fontWeight: '500' },
   tabs: {
     flexDirection: 'row',
     marginHorizontal: -gutter,
