@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { CalendarDays, ChevronRight, Clock, Sparkles } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, Clock, Lightbulb, Sparkles } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CalendarView } from '../../components/CalendarView';
@@ -9,7 +9,7 @@ import { KeepWeekSheet } from '../../components/KeepWeekSheet';
 import {
   Avatar, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
-import { WEEK_RATINGS, kindEmoji, ratingMeta, type Week, type WeekReflection } from '../../lib/api';
+import { WEEK_RATINGS, kindEmoji, kindLabel, ratingMeta, type Week, type WeekReflection } from '../../lib/api';
 import { kindColor } from '../../components/KindTag';
 import {
   peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
@@ -86,9 +86,8 @@ export default function Lookback() {
           <Tabs value={view} onChange={setView} />
           {view === 'threads' ? (
             <>
-              <YearInWeeks weeks={archive.data ?? []} />
-              <GoodWeekPatterns weeks={archive.data ?? []} />
-              <Text style={[type.label, { marginTop: 26, marginBottom: 10 }]}>This year</Text>
+              <YearRecap weeks={archive.data ?? []} moments={all} people={people.length} />
+              <Text style={[type.label, { marginTop: 26, marginBottom: 10 }]}>Gathered this year</Text>
               {threads.length ? (
                 <Threads threads={threads} />
               ) : (
@@ -96,12 +95,18 @@ export default function Lookback() {
                   Mark a moment as a first time, a small joy or another kind, and they’ll gather here.
                 </Text>
               )}
-              <Text style={[type.label, { marginTop: 26, marginBottom: 10 }]}>Who you were with this year</Text>
+              <Text style={[type.label, { marginTop: 26, marginBottom: 10 }]}>Who you were with</Text>
               {people.length ? (
                 <People people={people} />
               ) : (
                 <Text style={type.secondary}>Tag who was there in a moment, and they’ll gather here.</Text>
               )}
+            </>
+          ) : view === 'insights' ? (
+            <>
+              <YearInWeeks weeks={archive.data ?? []} />
+              <GoodWeekPatterns weeks={archive.data ?? []} />
+              <WhatYouKeep moments={all} />
             </>
           ) : view === 'calendar' ? (
             <CalendarView snippets={all} />
@@ -114,7 +119,7 @@ export default function Lookback() {
               </View>
             </>
           )}
-          {view !== 'threads' ? (
+          {view === 'timeline' || view === 'calendar' ? (
             <View style={{ alignItems: 'center', marginTop: 18 }}>
               <TextButton title="Add a past week" onPress={() => router.push('/backfill')} />
             </View>
@@ -169,30 +174,135 @@ function TimelineEntry({ entry }: { entry: Entry }) {
 }
 
 /** "Your firsts this year": one card per kind you've used, two to a row. Never a number to beat. */
+/**
+ * Recap collections: each kind you used this year as a collage card, the newest moments up front.
+ * Tap one for every moment in it.
+ */
 function Threads({ threads }: { threads: Thread[] }) {
   const { width } = useWindowDimensions();
   const cardW = Math.floor((width - gutter * 2 - GRID_GAP) / 2);
+  // The fullest threads first, so the recap opens on what you did most.
+  const sorted = [...threads].sort((a, b) => b.snippets.length - a.snippets.length);
   return (
     <View style={styles.threadGrid}>
-      {threads.map((t) => (
-        <Card
-          key={t.kind}
-          style={[styles.thread, { width: cardW }, { borderTopWidth: 3, borderTopColor: kindColor(t.kind) }]}
-          onPress={() => router.push({ pathname: '/thread/[kind]', params: { kind: t.kind } })}
-        >
-          <View style={styles.threadThumbs}>
-            {t.snippets.slice(0, 3).map((s) =>
-              s.media[0] ? (
-                <MediaThumb key={s.id} item={s.media[0]} style={styles.threadThumb} rounded={8} showPlay={false} />
-              ) : null,
-            )}
-          </View>
-          <Text style={[type.cardTitle, { fontSize: 15, marginTop: 10 }]} numberOfLines={2}>
-            {kindEmoji(t.kind)} {t.title.replace(/ this year$/, '')}
-          </Text>
-        </Card>
-      ))}
+      {sorted.map((t) => {
+        const months = [...new Set(t.snippets.map((x) => monthName(x.happenedOn).slice(0, 3)))];
+        const span = months.length > 1 ? `${months[months.length - 1]} – ${months[0]}` : months[0];
+        return (
+          <Pressable
+            key={t.kind}
+            onPress={() => router.push({ pathname: '/thread/[kind]', params: { kind: t.kind } })}
+            style={({ pressed }) => [{ width: cardW }, pressed && { opacity: 0.85 }]}
+            accessibilityLabel={`${t.title}, ${t.snippets.length} moments`}
+          >
+            <Collage moments={t.snippets} size={cardW} color={kindColor(t.kind)} />
+            <Text style={styles.threadTitle} numberOfLines={1}>
+              {kindEmoji(t.kind)} {t.title.replace(/ this year$/, '')}
+            </Text>
+            <Text style={styles.threadCount}>
+              {t.snippets.length} {t.snippets.length === 1 ? 'moment' : 'moments'} · {span}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
+  );
+}
+
+/** A square of up to four photos: one fills it, two split it, three are one big and two small, four a grid. */
+function Collage({ moments, size, color }: { moments: Week['snippets']; size: number; color: string }) {
+  const photos = moments.filter((x) => x.media[0]).slice(0, 4);
+  const g = 3;
+  const half = (size - g) / 2;
+  if (!photos.length) return <View style={[styles.collage, { width: size, height: size, backgroundColor: `${color}26` }]} />;
+  const tile = (x: Week['snippets'][number], w: number, h: number) => (
+    <MediaThumb key={x.id} item={x.media[0]} style={{ width: w, height: h }} rounded={0} showPlay={false} />
+  );
+  return (
+    <View style={[styles.collage, { width: size, height: size }]}>
+      {photos.length === 1 ? (
+        tile(photos[0], size, size)
+      ) : photos.length === 2 ? (
+        <View style={{ flexDirection: 'row', gap: g }}>{photos.map((x) => tile(x, half, size))}</View>
+      ) : photos.length === 3 ? (
+        <View style={{ flexDirection: 'row', gap: g }}>
+          {tile(photos[0], half, size)}
+          <View style={{ gap: g }}>{photos.slice(1).map((x) => tile(x, half, half))}</View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: g }}>{photos.map((x) => tile(x, half, half))}</View>
+      )}
+    </View>
+  );
+}
+
+/** The year so far in three numbers: moments kept, weeks kept, people you were with. */
+function YearRecap({ weeks, moments, people }: { weeks: Week[]; moments: Week['snippets']; people: number }) {
+  const year = parseISODate(today()).getFullYear();
+  const inYear = (d: string) => parseISODate(d).getFullYear() === year;
+  const stats = [
+    { n: moments.filter((m) => inYear(m.happenedOn)).length, label: 'moments' },
+    { n: weeks.filter((w) => w.status !== 'draft' && inYear(w.weekStart)).length, label: 'weeks kept' },
+    { n: people, label: people === 1 ? 'person' : 'people' },
+  ];
+  return (
+    <View>
+      <Text style={styles.recapTitle}>Your {year} so far</Text>
+      <View style={styles.recapRow}>
+        {stats.map((x) => (
+          <View key={x.label} style={styles.recapStat}>
+            <Text style={styles.recapN}>{x.n}</Text>
+            <Text style={styles.recapLabel}>{x.label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** What kinds of moments you keep most this year, as bars. */
+function WhatYouKeep({ moments }: { moments: Week['snippets'] }) {
+  const year = parseISODate(today()).getFullYear();
+  const counts = new Map<string, number>();
+  for (const m of moments) {
+    if (parseISODate(m.happenedOn).getFullYear() !== year) continue;
+    for (const k of m.kinds) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const max = top[0]?.[1] ?? 1;
+  return (
+    <Card style={styles.patterns}>
+      <Text style={type.cardTitle}>What you keep most</Text>
+      {top.length ? (
+        <>
+          <Text style={[type.small, { marginTop: 4 }]}>
+            {top[1] && top[1][1] === top[0][1]
+              ? 'The kinds of moments you saved this year.'
+              : `You saved more “${kindLabel(top[0][0])}” moments than any other kind.`}
+          </Text>
+          <View style={{ gap: 10, marginTop: 14 }}>
+            {top.map(([k, n]) => (
+              <Pressable
+                key={k}
+                onPress={() => router.push({ pathname: '/thread/[kind]', params: { kind: k } })}
+                style={styles.barRow}
+                accessibilityLabel={`${n} ${kindLabel(k)} moments`}
+              >
+                <Text style={styles.barLabel} numberOfLines={1}>
+                  {kindEmoji(k)} {kindLabel(k)}
+                </Text>
+                <View style={styles.barTrack}>
+                  <View style={[styles.bar, { width: `${(n / max) * 100}%`, backgroundColor: kindColor(k) }]} />
+                </View>
+                <Text style={styles.barN}>{n}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : (
+        <Text style={[type.small, { marginTop: 8 }]}>Mark what kind of moment each one is, and you’ll see what you keep most.</Text>
+      )}
+    </Card>
   );
 }
 
@@ -477,14 +587,15 @@ function WeekPhotos({ moments, width }: { moments: Week['snippets']; width: numb
   return <View style={styles.photos}>{moments.map((_, i) => tile(i))}</View>;
 }
 
-type Tab = 'timeline' | 'threads' | 'calendar';
+type Tab = 'timeline' | 'threads' | 'insights' | 'calendar';
 const TABS: { value: Tab; label: string; Icon: typeof Clock }[] = [
   { value: 'timeline', label: 'Timeline', Icon: Clock },
   { value: 'threads', label: 'Threads', Icon: Sparkles },
+  { value: 'insights', label: 'Insights', Icon: Lightbulb },
   { value: 'calendar', label: 'Calendar', Icon: CalendarDays },
 ];
 
-/** Three ways into your weeks, like a profile's tabs: the timeline, what gathered into threads, and the calendar. */
+/** Four ways into your weeks: the timeline, recaps gathered into threads, what your weeks say about you, and the calendar. */
 function Tabs({ value, onChange }: { value: Tab; onChange: (v: Tab) => void }) {
   return (
     <View style={styles.tabs} accessibilityRole="tablist">
@@ -586,8 +697,18 @@ const styles = StyleSheet.create({
   },
   countDot: { width: 9, height: 9, borderRadius: 5 },
   countText: { fontSize: 13, color: colors.ink, fontWeight: '500' },
-  threadGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
-  thread: { padding: 12 },
-  threadThumbs: { flexDirection: 'row', gap: 4 },
-  threadThumb: { flex: 1, aspectRatio: 1 },
+  threadGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GRID_GAP, rowGap: 18 },
+  collage: { borderRadius: 14, overflow: 'hidden' },
+  threadTitle: { fontSize: 15, fontWeight: '600', color: colors.ink, marginTop: 8 },
+  threadCount: { fontSize: 13, color: colors.ink3, marginTop: 2 },
+  recapTitle: { fontFamily: type.screenTitle.fontFamily, fontSize: 24, fontWeight: '600', color: colors.ink },
+  recapRow: { flexDirection: 'row', gap: GRID_GAP, marginTop: 12 },
+  recapStat: { flex: 1, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.accentSoft },
+  recapN: { fontFamily: type.screenTitle.fontFamily, fontSize: 28, fontWeight: '600', color: colors.accent },
+  recapLabel: { fontSize: 13, color: colors.ink2, marginTop: 2 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  barLabel: { width: 128, fontSize: 14, color: colors.ink },
+  barTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.fill, overflow: 'hidden' },
+  bar: { height: 10, borderRadius: 5 },
+  barN: { width: 22, textAlign: 'right', fontSize: 13, color: colors.ink2, fontVariant: ['tabular-nums'] },
 });

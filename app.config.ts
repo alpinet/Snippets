@@ -47,7 +47,7 @@ const base: ExpoConfig = {
   "orientation": "portrait",
   "icon": "./assets/icon.png",
   "userInterfaceStyle": "light",
-  "backgroundColor": "#FAF8F5",
+  "backgroundColor": "#FBF3EC",
   "primaryColor": "#A85436",
   "ios": {
     "bundleIdentifier": "com.snippets.app",
@@ -151,9 +151,9 @@ const base: ExpoConfig = {
       "expo-splash-screen",
       {
         "image": "./assets/splash-icon.png",
-        "imageWidth": 120,
+        "imageWidth": 220,
         "resizeMode": "contain",
-        "backgroundColor": "#FAF8F5"
+        "backgroundColor": "#FBF3EC"
       }
     ],
     [
