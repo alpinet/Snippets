@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Check, Clock, Plus, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { GettingStartedCard, LastWeekCard } from '../../components/HomeCards';
+import { GettingStartedCard } from '../../components/HomeCards';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
 import { WeekCalendar } from '../../components/WeekCalendar';
 import { MomentCard } from '../../components/MomentCard';
@@ -59,8 +59,6 @@ export default function Home() {
         accessibilityLabel="Snippets"
       />
       <ScreenHeader title="This week" subline={formatWeekRange(wk)} right={<WeekCalendar weekStart={wk} today={t} />} />
-
-      <LastWeekCard weekStart={wk} />
       <GettingStartedCard weekStart={wk} momentsThisWeek={count} />
       <PromptCard count={count} sunday={sunday} published={published} line={week.data?.line ?? null} />
       {canAdd && !published ? (
