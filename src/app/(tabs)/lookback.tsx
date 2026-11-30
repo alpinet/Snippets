@@ -1,8 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { CalendarDays, ChevronRight, Clock, Lightbulb, Sparkles } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View,
+  type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarView } from '../../components/CalendarView';
 import { MediaThumb } from '../../components/media';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
@@ -22,7 +26,7 @@ import {
 import { colors, gutter, iconStroke, ratingColors, type } from '../../theme';
 
 type Entry =
-  | { kind: 'month'; key: string; label: string }
+  | { kind: 'month'; key: string; label: string; full: string }
   | { kind: 'week'; key: string; week: Week }
   | { kind: 'missed'; key: string; from: string; until: string };
 
@@ -49,7 +53,7 @@ export default function Lookback() {
     for (let ws = addDays(currentWeekStart(), -7); earliest && ws >= earliest; ws = addDays(ws, -7)) {
       const mk = monthKey(ws);
       if (mk !== lastMonthKey) {
-        out.push({ kind: 'month', key: `m-${mk}`, label: monthDividerLabel(ws) });
+        out.push({ kind: 'month', key: `m-${mk}`, label: monthDividerLabel(ws), full: `${MONTH_ABBR[parseISODate(ws).getMonth()]} ${parseISODate(ws).getFullYear()}` });
         lastMonthKey = mk;
       }
       const w = byWeek.get(ws);
@@ -65,8 +69,56 @@ export default function Lookback() {
     return out;
   }, [past]);
 
+  // While you scroll the timeline, a small label rides beside the scroll bar saying which month
+  // you're in ("Oct 2026"), then fades once you stop.
+  const insets = useSafeAreaInsets();
+  const timelineY = useRef(0);
+  const monthYs = useRef(new Map<string, number>());
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [fade] = useState(() => new Animated.Value(0));
+  const [thumbY] = useState(() => new Animated.Value(0));
+  useEffect(() => () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, []);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (view !== 'timeline') return;
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    // Follow the scroll indicator: same fraction of the way down the visible track.
+    const range = Math.max(1, contentSize.height - layoutMeasurement.height);
+    const p = Math.min(1, Math.max(0, contentOffset.y / range));
+    const trackTop = insets.top + 8;
+    const trackH = layoutMeasurement.height - trackTop - 100 - STICKY_H;
+    const labelY = trackTop + p * trackH;
+    // Name the month of whatever is beside the label, not at the top of the screen.
+    const at = contentOffset.y + labelY + STICKY_H / 2;
+    let label: string | null = null;
+    for (const en of entries) {
+      if (en.kind !== 'month') continue;
+      const my = monthYs.current.get(en.key);
+      if (my === undefined) continue;
+      if (timelineY.current + my <= at) label = en.full;
+      else break;
+    }
+    if (label !== current) setCurrent(label);
+    if (!label) {
+      Animated.timing(fade, { toValue: 0, duration: 150, useNativeDriver: true }).start();
+      return;
+    }
+    thumbY.setValue(labelY);
+    Animated.timing(fade, { toValue: 1, duration: 120, useNativeDriver: true }).start();
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(
+      () => Animated.timing(fade, { toValue: 0, duration: 300, useNativeDriver: true }).start(),
+      1200,
+    );
+  };
+
   return (
+    <View style={{ flex: 1 }}>
     <Screen
+      onScroll={onScroll}
+      scrollEventThrottle={32}
       refreshControl={<RefreshControl refreshing={archive.isRefetching} onRefresh={() => archive.refetch()} tintColor={colors.ink3} />}
     >
       <ScreenHeader title="Lookback" subline="Your weeks so far" />
@@ -112,9 +164,13 @@ export default function Lookback() {
             <CalendarView snippets={all} />
           ) : (
             <>
-              <View>
+              <View onLayout={(ev) => (timelineY.current = ev.nativeEvent.layout.y)}>
                 {entries.map((e) => (
-                  <TimelineEntry key={e.key} entry={e} />
+                  <TimelineEntry
+                    key={e.key}
+                    entry={e}
+                    onLayout={e.kind === 'month' ? (ev) => monthYs.current.set(e.key, ev.nativeEvent.layout.y) : undefined}
+                  />
                 ))}
               </View>
             </>
@@ -127,6 +183,15 @@ export default function Lookback() {
         </>
       )}
     </Screen>
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.stickyWrap, { opacity: view === 'timeline' ? fade : 0, transform: [{ translateY: thumbY }] }]}
+      >
+        <View style={styles.sticky}>
+          <Text style={styles.stickyText}>{current}</Text>
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -142,11 +207,11 @@ function daysBetween(a: string, b: string) {
 
 const openMoment = (id: string) => router.push({ pathname: '/snippet/[id]', params: { id } });
 
-function TimelineEntry({ entry }: { entry: Entry }) {
+function TimelineEntry({ entry, onLayout }: { entry: Entry; onLayout?: (e: LayoutChangeEvent) => void }) {
   switch (entry.kind) {
     case 'month':
       return (
-        <View style={styles.monthDivider}>
+        <View style={styles.monthDivider} onLayout={onLayout}>
           <Text style={styles.monthName}>{entry.label}</Text>
           <View style={styles.monthRule} />
         </View>
@@ -620,6 +685,7 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (v: Tab) => void }) {
 }
 
 const GRID_GAP = 10;
+const STICKY_H = 34;
 const PHOTO_GAP = 5;
 const EDGE_W = 3;
 const EDGE_PAD = 12;
@@ -628,6 +694,21 @@ const styles = StyleSheet.create({
   // Month names as quiet dividers between the weeks.
   monthDivider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, marginBottom: 16 },
   monthName: { fontFamily: type.screenTitle.fontFamily, fontSize: 26, fontWeight: '600', color: colors.ink, letterSpacing: -0.3 },
+  stickyWrap: { position: 'absolute', top: 0, right: 12 },
+  sticky: {
+    height: STICKY_H,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    shadowColor: colors.shadow,
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  stickyText: { fontSize: 14, fontWeight: '600', color: colors.ink },
   monthRule: { flex: 1, height: 1, backgroundColor: colors.accent, opacity: 0.35 },
   // The rating colour runs down the week's edge; the gap between weeks is larger than any gap inside one.
   week: { borderLeftWidth: EDGE_W, paddingLeft: EDGE_PAD, paddingVertical: 2, marginBottom: 30 },
