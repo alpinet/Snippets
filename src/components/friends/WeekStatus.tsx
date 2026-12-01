@@ -72,6 +72,7 @@ export function WaitingBoard({ notPosted, kept, total, title }: {
         <Text style={[type.body, { fontWeight: '600' }]}>{title}</Text>
         <Text style={type.caption}>{kept} of {total} kept</Text>
       </View>
+      <Text style={[type.small, { marginTop: 4 }]}>A nudge lets them know you care how their week went.</Text>
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${(kept / Math.max(1, total)) * 100}%` }]} />
       </View>
@@ -127,7 +128,7 @@ const styles = StyleSheet.create({
   tile: { flex: 1, aspectRatio: 3 / 4, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   board: { backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 14 },
   boardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  track: { height: 4, borderRadius: 2, backgroundColor: colors.fill, marginTop: 8, marginBottom: 14, overflow: 'hidden' },
+  track: { height: 4, borderRadius: 2, backgroundColor: colors.fill, marginTop: 12, marginBottom: 14, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2, backgroundColor: colors.accent },
   ringGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
   waiting: { width: '25%', alignItems: 'center' },
