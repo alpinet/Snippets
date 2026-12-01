@@ -43,28 +43,6 @@ export function NudgeRow({ fw, compact }: { fw: FriendWeek; compact?: boolean })
   );
 }
 
-/**
- * Friends who haven't kept the latest week. A nudge is a gentle push notification
- * ("A friend is thinking of you. How was your week?"), one per friend per week.
- */
-export function NudgeCard({ notPosted, lastWeek, stillOpen }: {
-  notPosted: FriendWeek[]; lastWeek: boolean; stillOpen: boolean;
-}) {
-  if (!notPosted.length) return null;
-  const title = !lastWeek ? 'Haven’t kept their week yet' : stillOpen ? 'Haven’t kept last week yet' : 'Didn’t keep last week';
-  return (
-    <View style={styles.nudgeCard}>
-      <Text style={type.cardTitle}>{title}</Text>
-      <Text style={[type.secondary, { marginTop: 4, marginBottom: 8 }]}>
-        Nudge your friends to post. It lets them know you care how their week went.
-      </Text>
-      {notPosted.map((f) => (
-        <NudgeRow key={f.friend.id} fw={f} />
-      ))}
-    </View>
-  );
-}
-
 /** Quiet "❤️ 😂 · 2 replies" line. */
 export function MomentMeta({ snippet, style }: { snippet: Snippet; style?: object }) {
   const reacted = REACTIONS.filter((r) => snippet.reactions.some((x) => x.kind === r.kind));
@@ -112,12 +90,6 @@ export function ClosingNote({ notPosted, canNudge, text = 'That’s everyone’s
 }
 
 const styles = StyleSheet.create({
-  nudgeCard: {
-    backgroundColor: colors.accentSoft,
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 18,
-  },
   person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
