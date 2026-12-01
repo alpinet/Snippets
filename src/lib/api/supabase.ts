@@ -12,7 +12,7 @@ import { appScheme } from '../config';
 import { prepareForUpload } from '../media';
 import { today, type ISODate } from '../week';
 import type {
-  Api, Comment, FriendRequest, FriendWeek, LocalMedia, LookbackNote, MediaItem, MomentKind, MonthPicks, Profile,
+  Account, Api, Comment, FriendRequest, FriendWeek, LocalMedia, LookbackNote, MediaItem, MomentKind, MonthPicks, Profile,
   ReactionKind, AnalyticsEvent, ReportTarget, Session, Settings, Snippet, SnippetInput, Visibility, Week, WeekRating,
   WeekReflection, WeekStatus,
 } from './types';
@@ -189,6 +189,30 @@ export class SupabaseApi implements Api {
       cb(u ? { userId: u.id, email: u.email ?? null } : null);
     });
     return () => data.subscription.unsubscribe();
+  }
+
+  async account(): Promise<Account> {
+    const { data } = await this.sb.auth.getUser();
+    const provider = data.user?.app_metadata?.provider;
+    return {
+      email: data.user?.email ?? null,
+      provider: provider === 'apple' || provider === 'google' ? provider : 'email',
+    };
+  }
+
+  async updateEmail(email: string) {
+    const { data, error } = await this.sb.auth.updateUser(
+      { email: email.trim() },
+      { emailRedirectTo: makeRedirectUri({ scheme: appScheme, path: 'auth-callback' }) },
+    );
+    fail(error);
+    return { needsConfirmation: data.user?.new_email != null };
+  }
+
+  async updatePassword(password: string) {
+    if (password.length < 8) throw new Error('Use at least 8 characters');
+    const { error } = await this.sb.auth.updateUser({ password });
+    fail(error);
   }
 
   async signInWithEmail(email: string, password: string) {
@@ -750,6 +774,23 @@ export class SupabaseApi implements Api {
 
   async blockUser(userId: string) {
     const { error } = await this.sb.rpc('block_user', { target: userId });
+    fail(error);
+  }
+
+  async blockedUsers() {
+    const uid = await this.uid();
+    const { data, error } = await this.sb.from('blocks').select('blocked_id').eq('blocker_id', uid);
+    fail(error);
+    const ids = (data ?? []).map((r: { blocked_id: string }) => r.blocked_id);
+    if (!ids.length) return [];
+    const { data: rows, error: e2 } = await this.sb.from('profiles').select(PROFILE_COLS).in('id', ids);
+    fail(e2);
+    return this.hydrateProfiles((rows ?? []) as ProfileRow[]);
+  }
+
+  async unblockUser(userId: string) {
+    const uid = await this.uid();
+    const { error } = await this.sb.from('blocks').delete().eq('blocker_id', uid).eq('blocked_id', userId);
     fail(error);
   }
 

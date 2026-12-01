@@ -7,7 +7,7 @@ import {
 } from '../week';
 import {
   MAX_KINDS, cleanKinds, isMomentKind, isWeekRating,
-  type AnalyticsEvent, type Api, type Comment, type FriendRequest, type FriendWeek, type LookbackNote, type MediaItem,
+  type Account, type AnalyticsEvent, type Api, type Comment, type FriendRequest, type FriendWeek, type LookbackNote, type MediaItem,
   type MomentKind, type MonthPicks, type Profile, type ReactionKind, type ReportTarget, type Session, type Settings,
   type Snippet, type SnippetInput, type Visibility, type Week, type WeekRating, type WeekReflection, type WeekStatus,
 } from './types';
@@ -32,7 +32,7 @@ export type PhotoSet = 'sample' | 'mine';
 type DB = {
   /** Which sample data this is: stock photos, or your own from assets/demo-mine. */
   photoSet?: PhotoSet;
-  session: { userId: string; email: string | null } | null;
+  session: { userId: string; email: string | null; provider?: Account['provider'] } | null;
   profiles: Record<string, DProfile>;
   weeks: DWeek[];
   snippets: DSnippet[];
@@ -506,9 +506,9 @@ export class DemoApi implements Api {
       this.listeners.delete(cb);
     };
   }
-  private async signIn(email: string | null) {
+  private async signIn(email: string | null, provider: Account['provider'] = 'email') {
     const db = await this.load();
-    db.session = { userId: ME, email };
+    db.session = { userId: ME, email, provider };
     await this.save();
     this.emit();
   }
@@ -523,16 +523,32 @@ export class DemoApi implements Api {
     return { needsConfirmation: false };
   }
   async signInWithApple() {
-    await this.signIn('demo@privaterelay.appleid.com');
+    await this.signIn('demo@privaterelay.appleid.com', 'apple');
   }
   async signInWithGoogle() {
-    await this.signIn('demo@gmail.com');
+    await this.signIn('demo@gmail.com', 'google');
   }
   async signOut() {
     const db = await this.load();
     db.session = null;
     await this.save();
     this.emit();
+  }
+  async account(): Promise<Account> {
+    const session = (await this.load()).session;
+    // Sessions from before the provider was stored: tell from the demo addresses.
+    const guess = session?.email?.endsWith('privaterelay.appleid.com') ? 'apple' : session?.email === 'demo@gmail.com' ? 'google' : 'email';
+    return { email: session?.email ?? null, provider: session?.provider ?? guess };
+  }
+  async updateEmail(email: string) {
+    const db = await this.load();
+    if (!email.includes('@')) throw new Error('That email doesn’t look right');
+    if (db.session) db.session.email = email.trim();
+    await this.save();
+    return { needsConfirmation: false };
+  }
+  async updatePassword(password: string) {
+    if (password.length < 8) throw new Error('Use at least 8 characters');
   }
   async deleteAccount() {
     this.db = seed();
@@ -950,6 +966,17 @@ export class DemoApi implements Api {
     const db = await this.load();
     (db.blocks ??= []).push(userId);
     await this.removeFriend(userId);
+  }
+
+  async blockedUsers() {
+    const db = await this.load();
+    return [...new Set(db.blocks ?? [])].filter((id) => db.profiles[id]).map((id) => this.profile(id));
+  }
+
+  async unblockUser(userId: string) {
+    const db = await this.load();
+    db.blocks = (db.blocks ?? []).filter((id) => id !== userId);
+    await this.save();
   }
 
   async track(name: AnalyticsEvent, props?: Record<string, number | string | boolean>) {

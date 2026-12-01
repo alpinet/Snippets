@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Search, UserPlus } from 'lucide-react-native
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { FriendSearch } from '../../components/friends/FriendSearch';
+import { RequestsCard } from '../../components/friends/RequestsCard';
 import { SharedWeek } from '../../components/friends/SharedWeek';
 import { SealedEnvelope, WaitingBoard } from '../../components/friends/WeekStatus';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
@@ -41,7 +42,8 @@ export default function Friends() {
   const week = useFriendsWeek(wk);
   const mine = useMyWeek(wk);
   const requests = useRequests();
-  const incoming = requests.data?.filter((r) => r.direction === 'incoming').length ?? 0;
+  const incomingList = requests.data?.filter((r) => r.direction === 'incoming') ?? [];
+  const incoming = incomingList.length;
 
   const all = week.data ?? [];
   const notPosted = all.filter((f) => !f.posted);
@@ -107,6 +109,7 @@ export default function Friends() {
       />
 
       <FriendSearch open={searching} onClose={() => setSearching(false)}>
+      {incomingList.length ? <RequestsCard incoming={incomingList} /> : null}
       <View style={styles.weekNav}>
         <Pressable
           onPress={() => setPicked(weeks[idx + 1])}

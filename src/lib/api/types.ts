@@ -206,6 +206,9 @@ export type SnippetInput = {
 
 export type Session = { userId: string; email: string | null } | null;
 
+/** How you signed in, for Account settings. */
+export type Account = { email: string | null; provider: 'email' | 'apple' | 'google' };
+
 export interface Api {
   readonly mode: 'supabase' | 'demo';
 
@@ -218,6 +221,10 @@ export interface Api {
   signInWithGoogle(): Promise<void>;
   signOut(): Promise<void>;
   deleteAccount(): Promise<void>;
+  account(): Promise<Account>;
+  /** Email accounts only. Supabase sends a confirmation link to the new address first. */
+  updateEmail(email: string): Promise<{ needsConfirmation: boolean }>;
+  updatePassword(password: string): Promise<void>;
 
   // Profile & settings
   me(): Promise<Profile>;
@@ -272,10 +279,12 @@ export interface Api {
   // Safety
   report(target: ReportTarget, reason: string): Promise<void>;
   blockUser(userId: string): Promise<void>;
+  blockedUsers(): Promise<Profile[]>;
+  unblockUser(userId: string): Promise<void>;
 }
 
 export type AnalyticsEvent =
-  | 'app_open' | 'friends_viewed' | 'invite_sent' | 'invite_accepted'
+  | 'app_open' | 'friends_viewed' | 'invite_sent' | 'invite_accepted' | 'profile_shared'
   | 'recap_shared' | 'archive_exported' | 'moment_saved' | 'week_shared' | 'week_kept';
 
 export type ReportTarget = { userId: string; snippetId?: string; commentId?: string };

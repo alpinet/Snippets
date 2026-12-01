@@ -20,3 +20,9 @@ export function inviteLink(code: string) {
   const base = process.env.EXPO_PUBLIC_INVITE_BASE_URL ?? `${appScheme}://invite/`;
   return `${base}${code}`;
 }
+
+/** A link to your profile, so people can find and add you. */
+export function profileLink(username: string) {
+  const base = process.env.EXPO_PUBLIC_PROFILE_BASE_URL ?? `${appScheme}://u/`;
+  return `${base}${username}`;
+}

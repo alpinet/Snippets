@@ -163,3 +163,19 @@ test('cannot react to or comment on a locked snippet', async () => {
   await api.publishWeek(wk);
   await expect(api.react(lockedId, 'heart')).resolves.toBeUndefined();
 });
+
+test('blocked people can be listed and unblocked', async () => {
+  const friend = (await api.friends())[0];
+  await api.blockUser(friend.id);
+  expect((await api.blockedUsers()).map((p) => p.id)).toEqual([friend.id]);
+  expect((await api.friends()).some((f) => f.id === friend.id)).toBe(false);
+  await api.unblockUser(friend.id);
+  expect(await api.blockedUsers()).toEqual([]);
+});
+
+test('account shows how you signed in', async () => {
+  expect(await api.account()).toEqual({ email: 'a@b.co', provider: 'email' });
+  await api.updateEmail('new@b.co');
+  expect((await api.account()).email).toBe('new@b.co');
+  await expect(api.updatePassword('short')).rejects.toThrow();
+});
