@@ -39,9 +39,9 @@ These block other steps, so settle them early.
 ## 4. App work still to do
 - [ ] 🤖 **Merge this work.** The `audit-fixes` branch has 36 local commits that aren't pushed or merged anywhere. Push it and open a pull request into `prelaunch`/`main`.
 - [ ] 🤖 **Profile links on the website.** Invite links (`/invite/…`) have a web landing page, but profile links (`/u/…`) don't yet. Add the page, the redirect and the universal-link path, and set `EXPO_PUBLIC_PROFILE_BASE_URL`. Until both base URLs are set, links only work for people who already have the app, and Messenger won't accept them.
-- [ ] 🤖 **Export compliance.** Set `usesNonExemptEncryption: false` in `app.config.ts`, so App Store Connect stops asking at every upload.
-- [ ] 🤖 **Privacy labels for crash reports.** Sentry sends crash data, so add "Crash Data" (app functionality, not linked to identity) to `ios.privacyManifests` and to the App Store privacy answers. The privacy policy already mentions it.
-- [ ] 🤖 **Keep demo data out of release builds.** "My photos" (`assets/demo-mine`) is bundled when present on the build machine. EAS cloud builds come from git, so they're safe, but a local build would include your private photos. Add a guard so release builds never bundle that folder.
+- [x] 🤖 **Export compliance.** `usesNonExemptEncryption: false` is already set in `app.config.ts`, so App Store Connect won't ask at every upload.
+- [x] 🤖 **Privacy labels for crash reports.** "Crash Data" is now in `ios.privacyManifests`, linked to the user because Sentry attaches your user ID, and used for app functionality. Use the same answer in App Store Connect.
+- [x] 🤖 **Keep demo data out of release builds.** `metro.config.js` now blocks `assets/demo-mine` from every build except development, so preview and production builds can't include your photos. Checked by exporting both.
 - [ ] 🤖 **Stale docs.** The pre-submission list in STORE_RELEASE.md still mentions the PDF export, which is now hidden. Either bring the export back or remove that code.
 - [ ] 🤖 **Website legal pages.** Run `node site/build.mjs` to regenerate them from the new `docs/privacy-policy.md` and `docs/terms.md`, and put the support email in `site/support.html`.
 - [ ] 🤖🧪 **Accessibility pass.** VoiceOver labels on the new screens (envelope, ring board, share popup), larger text sizes, and contrast on the pastel tiles.
@@ -59,7 +59,7 @@ These block other steps, so settle them early.
 - [ ] 🧑🤖 **Screenshots.** You need the largest iPhone size Apple currently asks for. The demo data with your photos is a good source, and Claude can capture them from the simulator. iPad isn't needed (`supportsTablet: false`).
 - [ ] 🧑 Category: Social Networking or Lifestyle.
 - [ ] 🧑 **Age rating questionnaire.** User-generated content shared with friends, no public content.
-- [ ] 🧑 **App Privacy answers**, matching the privacy manifest: email, name, photos/videos, other user content, product interaction and crash data. All of it is for app functionality and none is used for tracking.
+- [ ] 🧑 **App Privacy answers**, matching the privacy manifest: email, name, photos/videos, other user content, product interaction and crash data. All of it is for app functionality (product interaction is for analytics) and none is used for tracking.
 - [ ] 🧑 Privacy policy URL, support URL, copyright line.
 - [ ] 🧑🤖 **Review notes and demo account.** Run `supabase/seed/create-reviewer.mjs` the week you submit. Explain that sharing opens on Sundays and that friends' weeks unlock once you keep yours.
 
