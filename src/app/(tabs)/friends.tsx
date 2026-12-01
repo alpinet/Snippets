@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { ChevronLeft, ChevronRight, UserPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FriendSearch } from '../../components/friends/FriendSearch';
 import { SharedWeek } from '../../components/friends/SharedWeek';
 import { SealedEnvelope, WaitingBoard } from '../../components/friends/WeekStatus';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
@@ -62,8 +63,8 @@ export default function Friends() {
     },
   });
   const keepAction = myMoments.length
-    ? { title: 'Keep your week', run: () => setKeeping(true) }
-    : { title: 'Add a moment to keep your week', run: () => openEditor({ weekStart: wk }) };
+    ? { title: sunday ? 'Keep your week' : 'Keep last week', run: () => setKeeping(true) }
+    : { title: sunday ? 'Add a moment to keep your week' : 'Add a moment to last week', run: () => openEditor({ weekStart: wk }) };
 
   // Reciprocity metric (§34): did people look at friends' weeks after sharing theirs?
   const hasOpen = open.length > 0;
@@ -94,6 +95,7 @@ export default function Friends() {
         }
       />
 
+      <FriendSearch>
       <View style={styles.weekNav}>
         <Pressable
           onPress={() => setPicked(weeks[idx + 1])}
@@ -164,6 +166,7 @@ export default function Friends() {
           )}
         </>
       )}
+      </FriendSearch>
       <KeepWeekSheet
         visible={keeping}
         count={myMoments.length}
