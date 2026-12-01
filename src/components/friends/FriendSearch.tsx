@@ -7,22 +7,26 @@ import { Avatar } from '../ui';
 import { openFriend } from './common';
 
 /**
- * A search field for jumping straight to a friend's page. While you're searching, the matches
- * replace the week below (`children`); clear it and the week comes back.
+ * Opened from the search icon in the header: a field for jumping straight to a friend's page.
+ * While it's open, the matches replace the week below (`children`); Cancel brings the week back.
  */
-export function FriendSearch({ children }: { children: ReactNode }) {
+export function FriendSearch({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const friends = useFriends();
   const [q, setQ] = useState('');
   const [focused, setFocused] = useState(false);
-  const searching = focused || q.length > 0;
+  const close = () => {
+    setQ('');
+    onClose();
+  };
   const needle = q.trim().toLowerCase();
   const matches = (friends.data ?? []).filter(
     (f) => !needle || f.displayName.toLowerCase().includes(needle) || f.username?.toLowerCase().includes(needle),
   );
 
-  if (!friends.data?.length) return <>{children}</>;
+  if (!open) return <>{children}</>;
   return (
     <>
+      <View style={styles.bar}>
       <View style={[styles.field, focused && styles.fieldOn]}>
         <Search size={17} color={colors.ink3} strokeWidth={iconStroke} />
         <TextInput
@@ -36,6 +40,7 @@ export function FriendSearch({ children }: { children: ReactNode }) {
           autoCorrect={false}
           autoCapitalize="none"
           returnKeyType="search"
+          autoFocus
           accessibilityLabel="Search friends"
         />
         {q ? (
@@ -44,7 +49,11 @@ export function FriendSearch({ children }: { children: ReactNode }) {
           </Pressable>
         ) : null}
       </View>
-      {searching ? (
+      <Pressable onPress={close} hitSlop={8} accessibilityRole="button">
+        <Text style={styles.cancel}>Cancel</Text>
+      </Pressable>
+      </View>
+      {open ? (
         <View style={styles.results}>
           {matches.length ? (
             matches.map((f, i) => (
@@ -73,7 +82,10 @@ export function FriendSearch({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
+  cancel: { fontSize: 16, color: colors.accent },
   field: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -81,7 +93,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: colors.fill,
-    marginBottom: 16,
     borderWidth: 1,
     borderColor: 'transparent',
   },

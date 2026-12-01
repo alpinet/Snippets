@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronLeft, ChevronRight, UserPlus } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Search, UserPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { FriendSearch } from '../../components/friends/FriendSearch';
@@ -52,6 +52,7 @@ export default function Friends() {
 
   // Keeping your own week (Sunday, or last week through Tuesday) is what opens theirs.
   const [keeping, setKeeping] = useState(false);
+  const [searching, setSearching] = useState(false);
   const myMoments = mine.data?.snippets ?? [];
   const keep = useMutation({
     mutationFn: (reflection: WeekReflection) => keepPastWeek(wk, reflection),
@@ -83,6 +84,15 @@ export default function Friends() {
       <ScreenHeader
         title="Friends"
         right={
+          <View style={styles.headerIcons}>
+          <Pressable
+            onPress={() => setSearching(true)}
+            hitSlop={12}
+            style={styles.headerIcon}
+            accessibilityLabel="Search friends"
+          >
+            <Search size={23} color={colors.ink} strokeWidth={iconStroke} />
+          </Pressable>
           <Pressable
             onPress={() => router.push('/friends/manage')}
             hitSlop={12}
@@ -92,10 +102,11 @@ export default function Friends() {
             <UserPlus size={24} color={colors.ink} strokeWidth={iconStroke} />
             {incoming ? <View style={styles.dot} /> : null}
           </Pressable>
+          </View>
         }
       />
 
-      <FriendSearch>
+      <FriendSearch open={searching} onClose={() => setSearching(false)}>
       <View style={styles.weekNav}>
         <Pressable
           onPress={() => setPicked(weeks[idx + 1])}
@@ -182,6 +193,7 @@ export default function Friends() {
 }
 
 const styles = StyleSheet.create({
+  headerIcons: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerIcon: { paddingTop: 6, paddingLeft: 12 },
   dot: {
     position: 'absolute',
