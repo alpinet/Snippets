@@ -108,8 +108,10 @@ function Gate() {
           <Stack.Screen name="backfill" />
           <Stack.Screen name="recap" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings/profile" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="settings/feedback" />
         </Stack.Protected>
         <Stack.Screen name="invite/[code]" />
+        <Stack.Screen name="legal/[doc]" />
       </Stack>
     </OnboardingContext.Provider>
   );

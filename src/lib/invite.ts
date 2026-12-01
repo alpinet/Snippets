@@ -4,11 +4,13 @@ import { api } from './api';
 import { inviteLink } from './config';
 import { invalidateFriends } from './queries';
 
+/** What an invite says, wherever it's sent. */
+export const inviteMessage = (code: string) =>
+  `Join me on Snippets — a few moments from our weeks, shared on Sundays. ${inviteLink(code)}`;
+
 /** Open the share sheet with your invite link. */
 export async function shareInvite(code: string) {
-  const res = await Share.share({
-    message: `Join me on Snippets — a few moments from our weeks, shared on Sundays. ${inviteLink(code)}`,
-  });
+  const res = await Share.share({ message: inviteMessage(code) });
   if (res.action === Share.sharedAction) track('invite_sent');
 }
 
