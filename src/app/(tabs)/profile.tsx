@@ -11,6 +11,7 @@ import { api, demoApi, type Settings } from '../../lib/api';
 import { inviteLink, profileLink } from '../../lib/config';
 import { inviteMessage } from '../../lib/invite';
 import { streaks } from '../../lib/streaks';
+import { setWalkthroughOnLaunch, walkthroughOnLaunch } from '../../lib/walkthrough';
 import { hasMyPhotos } from '../../lib/api/demo';
 import { keys, queryClient, useArchive, useFriends, useMe, useSettings } from '../../lib/queries';
 import { addDays, currentWeekStart, isSunday, parseISODate, setClockOffset } from '../../lib/week';
@@ -134,6 +135,8 @@ export default function Profile() {
 
       <SectionLabel style={styles.section}>Help</SectionLabel>
       <Card style={styles.group}>
+        <Item label="How Snippets works" onPress={() => router.push('/walkthrough')} />
+        <Hairline style={styles.sep} />
         <Item label="Contact support" onPress={() => router.push({ pathname: '/settings/feedback', params: { kind: 'support' } })} />
         <Hairline style={styles.sep} />
         <Item label="Request a feature" onPress={() => router.push({ pathname: '/settings/feedback', params: { kind: 'feature' } })} />
@@ -221,6 +224,14 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint?: string
 function DemoTools(): ReactNode {
   const [sunday, setSunday] = useState(isSunday());
   const [mine, setMine] = useState(false);
+  const [walkthrough, setWalkthrough] = useState(false);
+  useEffect(() => {
+    walkthroughOnLaunch().then(setWalkthrough);
+  }, []);
+  const toggleWalkthrough = (v: boolean) => {
+    setWalkthrough(v);
+    setWalkthroughOnLaunch(v);
+  };
   useEffect(() => {
     demoApi?.photoSet().then((s) => setMine(s === 'mine'));
   }, []);
@@ -248,6 +259,13 @@ function DemoTools(): ReactNode {
           No backend is configured, so the app is running on local sample data. Set EXPO_PUBLIC_SUPABASE_URL to go live.
         </Text>
         <Toggle label="Pretend it’s Sunday" value={sunday} onChange={togglePretendSunday} />
+        <Hairline style={styles.sep} />
+        <Toggle
+          label="Show walkthrough on launch"
+          hint="Opens “How Snippets works” each time the app starts."
+          value={walkthrough}
+          onChange={toggleWalkthrough}
+        />
         {hasMyPhotos() ? (
           <>
             <Hairline style={styles.sep} />
