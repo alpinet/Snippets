@@ -12,9 +12,11 @@ import { appScheme } from '../config';
 import { prepareForUpload } from '../media';
 import { today, type ISODate } from '../week';
 import type {
-  Api, Comment, FriendRequest, FriendWeek, LocalMedia, LookbackNote, MediaItem, MomentKind, MonthPicks, Profile,
-  ReactionKind, AnalyticsEvent, ReportTarget, Session, Settings, Snippet, SnippetInput, Visibility, Week, WeekStatus,
+  Account, Api, Comment, FriendRequest, FriendWeek, LocalMedia, LookbackNote, MediaItem, MomentKind, MonthPicks, Profile,
+  ReactionKind, AnalyticsEvent, ReportTarget, Session, Settings, Snippet, SnippetInput, Visibility, Week, WeekRating,
+  WeekReflection, WeekStatus,
 } from './types';
+import { cleanKinds } from './types';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -31,20 +33,22 @@ type CommentRow = { id: string; snippet_id: string; body: string; created_at: st
 type NoteRow = { id: string; snippet_id: string; body: string; written_on: string; created_at: string };
 type SnippetRow = {
   id: string; user_id: string; week_start: string; happened_on: string; title: string;
-  reflection: string; visibility: Visibility; kind: MomentKind | null; position: number; created_at: string;
+  reflection: string; visibility: Visibility; kinds: MomentKind[] | null; position: number; created_at: string;
   media: MediaRow[]; reactions: { user_id: string; kind: ReactionKind }[]; comments: CommentRow[];
   lookback_notes: NoteRow[];
+  snippet_tags?: { profile: ProfileRow | null }[];
   author?: ProfileRow;
 };
 
 const PROFILE_COLS = 'id,username,display_name,avatar_path';
 const NOTE_COLS = 'id,snippet_id,body,written_on,created_at';
 // lookback_notes are owner-only under RLS, so other people's moments always come back with none.
-const SNIPPET_COLS = `id,user_id,week_start,happened_on,title,reflection,visibility,kind,position,created_at,
+const SNIPPET_COLS = `id,user_id,week_start,happened_on,title,reflection,visibility,kinds,position,created_at,
   media(id,kind,path,thumb_path,width,height,duration_ms,position),
   reactions(user_id,kind),
   comments(id,snippet_id,body,created_at,author:profiles(${PROFILE_COLS})),
-  lookback_notes(${NOTE_COLS})`;
+  lookback_notes(${NOTE_COLS}),
+  snippet_tags(profile:profiles(${PROFILE_COLS}))`;
 
 const SIGNED_URL_TTL = 60 * 60 * 6;
 
@@ -122,6 +126,7 @@ export class SupabaseApi implements Api {
       this.sign('media', rows.flatMap((s) => s.media.flatMap((m) => [m.path, m.thumb_path]))),
       this.sign('avatars', rows.flatMap((s) => [
         s.author?.avatar_path, ...s.comments.map((c) => c.author?.avatar_path),
+        ...(s.snippet_tags ?? []).map((t) => t.profile?.avatar_path),
       ])),
     ]);
     return rows
@@ -133,7 +138,11 @@ export class SupabaseApi implements Api {
         title: s.title,
         reflection: s.reflection,
         visibility: s.visibility,
-        kind: s.kind ?? null,
+        kinds: s.kinds ?? [],
+        tagged: (s.snippet_tags ?? [])
+          .map((t) => t.profile)
+          .filter((p): p is ProfileRow => !!p)
+          .map((p) => this.toProfile(p)),
         notes: [...(s.lookback_notes ?? [])]
           .sort((a, b) => a.created_at.localeCompare(b.created_at))
           .map((n) => this.toNote(n)),
@@ -180,6 +189,30 @@ export class SupabaseApi implements Api {
       cb(u ? { userId: u.id, email: u.email ?? null } : null);
     });
     return () => data.subscription.unsubscribe();
+  }
+
+  async account(): Promise<Account> {
+    const { data } = await this.sb.auth.getUser();
+    const provider = data.user?.app_metadata?.provider;
+    return {
+      email: data.user?.email ?? null,
+      provider: provider === 'apple' || provider === 'google' ? provider : 'email',
+    };
+  }
+
+  async updateEmail(email: string) {
+    const { data, error } = await this.sb.auth.updateUser(
+      { email: email.trim() },
+      { emailRedirectTo: makeRedirectUri({ scheme: appScheme, path: 'auth-callback' }) },
+    );
+    fail(error);
+    return { needsConfirmation: data.user?.new_email != null };
+  }
+
+  async updatePassword(password: string) {
+    if (password.length < 8) throw new Error('Use at least 8 characters');
+    const { error } = await this.sb.auth.updateUser({ password });
+    fail(error);
   }
 
   async signInWithEmail(email: string, password: string) {
@@ -349,7 +382,7 @@ export class SupabaseApi implements Api {
     const [w, s, l] = await Promise.all([
       this.sb.from('weeks').select('status,published_at').eq('user_id', uid).eq('week_start', weekStart).maybeSingle(),
       this.sb.from('snippets').select(SNIPPET_COLS).eq('user_id', uid).eq('week_start', weekStart),
-      this.sb.from('week_lines').select('line').eq('user_id', uid).eq('week_start', weekStart).maybeSingle(),
+      this.sb.from('week_lines').select('line,rating').eq('user_id', uid).eq('week_start', weekStart).maybeSingle(),
     ]);
     fail(w.error);
     fail(s.error);
@@ -359,6 +392,7 @@ export class SupabaseApi implements Api {
       status: (w.data?.status as WeekStatus) ?? 'draft',
       publishedAt: w.data?.published_at ?? null,
       line: l.data?.line ?? null,
+      rating: (l.data?.rating as WeekRating | null) ?? null,
       snippets: await this.hydrateSnippets((s.data ?? []) as unknown as SnippetRow[]),
     };
   }
@@ -368,19 +402,22 @@ export class SupabaseApi implements Api {
     const [w, s, l] = await Promise.all([
       this.sb.from('weeks').select('week_start,status,published_at').eq('user_id', uid),
       this.sb.from('snippets').select(SNIPPET_COLS).eq('user_id', uid),
-      this.sb.from('week_lines').select('week_start,line').eq('user_id', uid),
+      this.sb.from('week_lines').select('week_start,line,rating').eq('user_id', uid),
     ]);
     fail(w.error);
     fail(s.error);
     fail(l.error);
     const snippets = await this.hydrateSnippets((s.data ?? []) as unknown as SnippetRow[]);
-    const lines = new Map((l.data ?? []).map((r) => [r.week_start as string, r.line as string]));
+    const lines = new Map((l.data ?? []).map((r) => [
+      r.week_start as string, { line: r.line as string | null, rating: r.rating as WeekRating | null },
+    ]));
     return (w.data ?? [])
       .map((row) => ({
         weekStart: row.week_start as string,
         status: row.status as WeekStatus,
         publishedAt: row.published_at as string | null,
-        line: lines.get(row.week_start) ?? null,
+        line: lines.get(row.week_start)?.line ?? null,
+        rating: lines.get(row.week_start)?.rating ?? null,
         snippets: snippets.filter((x) => x.weekStart === row.week_start),
       }))
       .filter((wk) => wk.snippets.length > 0)
@@ -396,7 +433,7 @@ export class SupabaseApi implements Api {
       title: input.title.trim(),
       reflection: input.reflection.trim(),
       visibility: input.visibility,
-      kind: input.kind ?? null,
+      ...(input.kinds ? { kinds: cleanKinds(input.kinds) } : null),
     };
 
     if (isNew) {
@@ -408,6 +445,20 @@ export class SupabaseApi implements Api {
     }
 
     try {
+      if (input.taggedIds) {
+        const ids = [...new Set(input.taggedIds)];
+        const clear = this.sb.from('snippet_tags').delete().eq('snippet_id', id);
+        const { error: delErr } = ids.length ? await clear.not('user_id', 'in', `(${ids.join(',')})`) : await clear;
+        fail(delErr);
+        if (ids.length) {
+          const { error: tagErr } = await this.sb.from('snippet_tags').upsert(
+            ids.map((user_id) => ({ snippet_id: id, user_id })),
+            { onConflict: 'snippet_id,user_id', ignoreDuplicates: true },
+          );
+          fail(tagErr);
+        }
+      }
+
       // Remove media the user took out.
       const { data: existing, error: exErr } = await this.sb
         .from('media').select('id,path,thumb_path').eq('snippet_id', id);
@@ -468,18 +519,18 @@ export class SupabaseApi implements Api {
     if (paths.length) await this.sb.storage.from('media').remove(paths);
   }
 
-  async publishWeek(weekStart: ISODate, line?: string) {
+  async publishWeek(weekStart: ISODate, reflection?: WeekReflection) {
     const { error } = await this.sb.rpc('publish_week', { wk: weekStart });
     fail(error);
-    if (line?.trim()) await this.setWeekLine(weekStart, line);
+    if (reflection && (reflection.line.trim() || reflection.rating)) await this.setWeekReflection(weekStart, reflection);
   }
 
-  async setWeekLine(weekStart: ISODate, line: string) {
+  async setWeekReflection(weekStart: ISODate, { line, rating }: WeekReflection) {
     const uid = await this.uid();
     const text = line.trim();
-    const { error } = text
+    const { error } = text || rating
       ? await this.sb.from('week_lines').upsert({
-          user_id: uid, week_start: weekStart, line: text, updated_at: new Date().toISOString(),
+          user_id: uid, week_start: weekStart, line: text || null, rating, updated_at: new Date().toISOString(),
         })
       : await this.sb.from('week_lines').delete().eq('user_id', uid).eq('week_start', weekStart);
     fail(error);
@@ -583,7 +634,8 @@ export class SupabaseApi implements Api {
         weekStart: row.week_start as string,
         status: row.status as WeekStatus,
         publishedAt: row.published_at as string | null,
-        line: null, // weekly lines are owner-only
+        line: null, // weekly reflections and ratings are owner-only
+        rating: null,
         snippets: snippets.filter((x) => x.weekStart === row.week_start),
       }))
       .filter((wk) => wk.snippets.length)
@@ -722,6 +774,23 @@ export class SupabaseApi implements Api {
 
   async blockUser(userId: string) {
     const { error } = await this.sb.rpc('block_user', { target: userId });
+    fail(error);
+  }
+
+  async blockedUsers() {
+    const uid = await this.uid();
+    const { data, error } = await this.sb.from('blocks').select('blocked_id').eq('blocker_id', uid);
+    fail(error);
+    const ids = (data ?? []).map((r: { blocked_id: string }) => r.blocked_id);
+    if (!ids.length) return [];
+    const { data: rows, error: e2 } = await this.sb.from('profiles').select(PROFILE_COLS).in('id', ids);
+    fail(e2);
+    return this.hydrateProfiles((rows ?? []) as ProfileRow[]);
+  }
+
+  async unblockUser(userId: string) {
+    const uid = await this.uid();
+    const { error } = await this.sb.from('blocks').delete().eq('blocker_id', uid).eq('blocked_id', userId);
     fail(error);
   }
 

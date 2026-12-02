@@ -13,7 +13,7 @@ import { Avatar, ErrorNote, Loading, TextButton } from '../../components/ui';
 import { openEditor } from '../../lib/nav';
 import { useMe, useSnippet } from '../../lib/queries';
 import { blockUser, chooseAction, reportContent } from '../../lib/safety';
-import { kindLabel } from '../../lib/api';
+import { KindTag } from '../../components/KindTag';
 import { formatDay, today } from '../../lib/week';
 import { colors, gutter, iconStroke, type } from '../../theme';
 
@@ -79,11 +79,30 @@ export default function SnippetDetail() {
                 <Text style={[type.body, { fontWeight: '500' }]}>{s.author.displayName}</Text>
               </View>
             ) : null}
-            <Text style={type.small}>
-              {formatDay(s.happenedOn)}
-              {kindLabel(s.kind) ? ` · ${kindLabel(s.kind)}` : ''}
-            </Text>
-            {s.title ? <Text style={[type.prompt, { fontSize: 22, marginTop: 4 }]}>{s.title}</Text> : null}
+            <Text style={type.small}>{formatDay(s.happenedOn)}</Text>
+            {s.kinds.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                {s.kinds.map((k) => <KindTag key={k} kind={k} />)}
+              </View>
+            ) : null}
+            {s.title ? <Text style={[type.heading, { marginTop: 4 }]}>{s.title}</Text> : null}
+            {s.tagged.length ? (
+              <View style={styles.with}>
+                <Text style={type.small}>With</Text>
+                {s.tagged.map((p) => (
+                  <Pressable
+                    key={p.id}
+                    onPress={() =>
+                      p.id === meId ? null : router.push({ pathname: '/friend/[id]', params: { id: p.id } })
+                    }
+                    style={({ pressed }) => [styles.withPerson, pressed && { opacity: 0.7 }]}
+                  >
+                    <Avatar name={p.displayName} url={p.avatarUrl} size={22} />
+                    <Text style={[type.small, { color: colors.ink }]}>{p.id === meId ? 'you' : p.displayName}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {s.reflection ? <Text style={[type.reflection, { marginTop: 10 }]}>{s.reflection}</Text> : null}
 
             {isMine ? (
@@ -111,7 +130,7 @@ export default function SnippetDetail() {
                 </View>
               </>
             ) : (
-              <Text style={[type.small, { marginTop: 18, color: colors.ink3 }]}>
+              <Text style={[type.small, { marginTop: 18, color: colors.ink2 }]}>
                 {s.visibility === 'private'
                   ? 'Just for you. Only you will ever see this.'
                   : 'Friends will see this once you keep your week on Sunday.'}
@@ -136,4 +155,15 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 12 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.hairlineStrong },
   author: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  with: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 },
+  withPerson: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingRight: 10,
+    paddingLeft: 2,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: colors.fill,
+  },
 });

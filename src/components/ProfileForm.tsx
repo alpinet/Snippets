@@ -44,7 +44,7 @@ export function ProfileForm({ initial, submitLabel, onDone }: {
   });
 
   let hint = 'Friends find you by this. Letters, numbers, _ and .';
-  let hintColor: string = colors.ink3;
+  let hintColor: string = colors.ink2;
   if (u && !validFormat) {
     hint = '3–20 characters: letters, numbers, _ or .';
     hintColor = colors.danger;

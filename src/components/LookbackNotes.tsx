@@ -32,12 +32,12 @@ export function LookbackNotes({ snippetId, happenedOn, notes, canAdd, autoFocus 
       {notes.map((n) => (
         <View key={n.id} style={styles.note}>
           <Text
-            style={[type.reflection, { fontSize: 16, lineHeight: 23 }]}
+            style={type.quote}
             onLongPress={() => chooseAction(undefined, [{ label: 'Delete note', destructive: true, run: () => del.mutate(n.id) }])}
           >
             {n.body}
           </Text>
-          <Text style={[type.small, { marginTop: 4, color: colors.ink3 }]}>
+          <Text style={[type.small, { marginTop: 4, color: colors.ink2 }]}>
             {formatLongDate(n.writtenOn)} · {noteAge(happenedOn, n.writtenOn)}
           </Text>
         </View>

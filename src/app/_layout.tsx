@@ -1,6 +1,6 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ErrorBoundaryProps } from 'expo-router';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
 import { AuthProvider, takePendingInvite, useAuth } from '../lib/auth';
 import { OnboardingContext } from '../lib/onboarding';
+import { walkthroughOnLaunch } from '../lib/walkthrough';
 import { track } from '../lib/analytics';
 import { redeemInvite } from '../lib/invite';
 import { identify, initMonitoring, reportError, wrapRoot } from '../lib/monitoring';
@@ -81,6 +82,9 @@ function Gate() {
     takePendingInvite().then((code) => {
       if (code) redeemInvite(code);
     });
+    walkthroughOnLaunch().then((on) => {
+      if (on) router.push('/walkthrough');
+    });
   }, [inApp]);
 
   const ctx = useMemo(() => ({ finish: () => setFlowUser(null) }), []);
@@ -101,13 +105,21 @@ function Gate() {
           <Stack.Screen name="snippet/[id]" />
           <Stack.Screen name="week/[weekStart]" />
           <Stack.Screen name="thread/[kind]" />
+          <Stack.Screen name="rated/[rating]" />
+          <Stack.Screen name="weeks" />
           <Stack.Screen name="friend/[id]" />
           <Stack.Screen name="friends/manage" />
           <Stack.Screen name="backfill" />
           <Stack.Screen name="recap" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings/profile" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="settings/feedback" />
+          <Stack.Screen name="settings/blocked" />
+          <Stack.Screen name="settings/account" />
+          <Stack.Screen name="u/[username]" />
+          <Stack.Screen name="walkthrough" options={{ presentation: 'fullScreenModal' }} />
         </Stack.Protected>
         <Stack.Screen name="invite/[code]" />
+        <Stack.Screen name="legal/[doc]" />
       </Stack>
     </OnboardingContext.Provider>
   );

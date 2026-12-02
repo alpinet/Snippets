@@ -1,21 +1,23 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Check, Lock, Plus, Sparkles, Users } from 'lucide-react-native';
+import { Check, Clock, Plus, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { GettingStartedCard, LastWeekCard } from '../../components/HomeCards';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { GettingStartedCard } from '../../components/HomeCards';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
-import { MediaThumb } from '../../components/media';
+import { WeekCalendar } from '../../components/WeekCalendar';
+import { MomentCard } from '../../components/MomentCard';
 import { Card, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader } from '../../components/ui';
-import { api, kindLabel, type Snippet } from '../../lib/api';
+import { api, type Snippet, type WeekReflection } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { openEditor } from '../../lib/nav';
 import { invalidateSnippets, useMyWeek } from '../../lib/queries';
 import { useOnline } from '../../lib/useOnline';
 import { useTick } from '../../lib/useTick';
 import {
-  DAY_SHORT, currentWeekStart, formatWeekRange, isSunday, today, weekDays, type ISODate,
+  DAY_SHORT, currentWeekStart, formatWeekRange, isSunday, today, untilSunday, weekDays, type ISODate,
 } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
 
@@ -31,11 +33,11 @@ export default function Home() {
 
   const [keeping, setKeeping] = useState(false);
   const publish = useMutation({
-    mutationFn: (line: string) => api.publishWeek(wk, line),
-    onSuccess: async () => {
+    mutationFn: (reflection: WeekReflection) => api.publishWeek(wk, reflection),
+    onSuccess: async (_, reflection) => {
       setKeeping(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      track('week_kept', { moments: count, shared: sharedCount });
+      track('week_kept', { moments: count, shared: sharedCount, rated: reflection.rating !== null });
       await invalidateSnippets();
     },
   });
@@ -50,11 +52,22 @@ export default function Home() {
     <Screen
       refreshControl={<RefreshControl refreshing={week.isRefetching} onRefresh={() => week.refetch()} tintColor={colors.ink3} />}
     >
-      <ScreenHeader title="This week" subline={formatWeekRange(wk)} />
-
-      <LastWeekCard weekStart={wk} />
+      <Image
+        source={require('../../../assets/wordmark.png')}
+        style={styles.wordmark}
+        contentFit="contain"
+        accessibilityLabel="Snippets"
+      />
+      <ScreenHeader title="This week" subline={formatWeekRange(wk)} right={<WeekCalendar weekStart={wk} today={t} />} />
       <GettingStartedCard weekStart={wk} momentsThisWeek={count} />
       <PromptCard count={count} sunday={sunday} published={published} line={week.data?.line ?? null} />
+      {canAdd && !published ? (
+        // No date needed: pick a photo from any day this week and the photo dates the moment.
+        <Card dashed onPress={() => openEditor({ weekStart: wk })} style={styles.addAny}>
+          <Plus size={18} color={colors.accent} strokeWidth={iconStroke} />
+          <Text style={styles.addText}>Add a moment from this week</Text>
+        </Card>
+      ) : null}
 
       {week.isLoading ? (
         <Loading />
@@ -71,31 +84,30 @@ export default function Home() {
               isToday={day === t}
               isFuture={day > t}
               snippets={snippets.filter((s) => s.happenedOn === day)}
-              canAdd={canAdd}
-              onAdd={() => openEditor({ weekStart: wk, day })}
             />
           ))}
         </View>
       )}
 
-      {sunday && !published ? (
-        <PrimaryButton
-          title="Keep your week"
-          onPress={() => setKeeping(true)}
-          disabled={count === 0 || !online}
-          loading={publish.isPending}
-          style={{ marginTop: 20 }}
-        />
-      ) : null}
-      {!sunday && !published ? (
-        <Text style={[type.small, styles.footnote]}>Your moments are yours. On Sunday, look back and keep your week.</Text>
+      {!published ? (
+        <>
+          {/* Always visible so the Sunday ritual is clear; it only opens on Sunday. */}
+          <PrimaryButton
+            title={sunday ? 'Save and share your week' : 'Save and share on Sunday'}
+            onPress={() => setKeeping(true)}
+            disabled={!sunday || count === 0 || !online}
+            loading={publish.isPending}
+            style={[{ marginTop: 20 }, !sunday && styles.waiting]}
+          />
+          {!sunday ? <SundayCountdown /> : null}
+        </>
       ) : null}
       <KeepWeekSheet
         visible={keeping}
         count={count}
         sharedCount={sharedCount}
         loading={publish.isPending}
-        onKeep={(line) => publish.mutate(line)}
+        onKeep={(reflection) => publish.mutate(reflection)}
         onClose={() => setKeeping(false)}
       />
     </Screen>
@@ -109,24 +121,24 @@ function PromptCard({ count, sunday, published, line }: {
   let sub: string;
   if (published) {
     title = 'Your week is kept.';
-    sub = 'Friends’ shared moments are open now';
+    sub = 'See it in your Lookback';
   } else if (sunday) {
     title = 'Looking back, what mattered this week?';
     sub = count === 0
-      ? 'Add up to 3 moments, then keep your week.'
-      : `${count} of 3 moments. Keep your week when you’re ready.`;
+      ? 'Add up to 3 moments from any day, then keep your week.'
+      : `${count} of 3 moments. Save and share when you’re ready.`;
   } else {
     title = 'What mattered to you this week?';
     sub = count >= MAX ? 'These are your 3. Tap one to change it.' : 'Up to 3 moments, from any day this week.';
   }
   const Icon = published ? Check : Sparkles;
   return (
-    <Card onPress={published ? () => router.navigate('/friends') : undefined} style={styles.prompt}>
+    <Card onPress={published ? () => router.navigate('/lookback') : undefined} style={styles.prompt}>
       <Icon size={26} color={colors.accent} strokeWidth={1.5} />
       <View style={{ flex: 1 }}>
         <Text style={type.prompt}>{title}</Text>
         {published && line ? (
-          <Text style={[type.reflection, { fontSize: 16, lineHeight: 22, marginTop: 4 }]}>“{line}”</Text>
+          <Text style={[type.quote, { marginTop: 4 }]}>“{line}”</Text>
         ) : null}
         <Text style={[type.secondary, { marginTop: 2 }, published && { color: colors.accent }]}>
           {sub}
@@ -137,11 +149,9 @@ function PromptCard({ count, sunday, published, line }: {
   );
 }
 
-function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
-  day: ISODate; label: string; isToday: boolean; isFuture: boolean;
-  snippets: Snippet[]; canAdd: boolean; onAdd: () => void;
+function DayRow({ label, isToday, isFuture, snippets }: {
+  day: ISODate; label: string; isToday: boolean; isFuture: boolean; snippets: Snippet[];
 }) {
-  const showAddSlot = isToday && canAdd;
   return (
     <View style={styles.dayRow}>
       <View style={styles.labelCol}>
@@ -159,62 +169,34 @@ function DayRow({ day, label, isToday, isFuture, snippets, canAdd, onAdd }: {
         {snippets.map((s) => (
           <MomentCard key={s.id} snippet={s} onPress={() => openEditor({ weekStart: s.weekStart, id: s.id })} />
         ))}
-        {showAddSlot ? (
-          <Card dashed onPress={onAdd} style={styles.addSlot}>
-            <View style={styles.todayPill}>
-              <Text style={styles.todayPillText}>today</Text>
-            </View>
-            <View style={styles.addInner}>
-              <Plus size={18} color={colors.accent} strokeWidth={iconStroke} />
-              <Text style={styles.addText}>Add a moment</Text>
-            </View>
-          </Card>
-        ) : null}
-        {!snippets.length && !showAddSlot ? (
-          <Pressable
-            disabled={isFuture || !canAdd}
-            onPress={onAdd}
-            accessibilityLabel={`Add a moment on ${label}`}
-            hitSlop={{ top: 8, bottom: 8 }}
-            style={styles.emptyDay}
-          >
-            {!isFuture ? <View style={styles.dash} /> : null}
-          </Pressable>
+        {!snippets.length ? (
+          <View style={styles.emptyDay}>{!isFuture ? <View style={styles.dash} /> : null}</View>
         ) : null}
       </View>
     </View>
   );
 }
 
-function MomentCard({ snippet, onPress }: { snippet: Snippet; onPress: () => void }) {
-  const cover = snippet.media[0];
-  const shared = snippet.visibility === 'friends';
-  const AudienceIcon = shared ? Users : Lock;
+/** "Opens in 1d 4h 12m": ticks down to Sunday (the screen re-renders every 30s). */
+function SundayCountdown() {
+  const { days, hours, minutes } = untilSunday();
+  const parts = [days ? `${days}d` : null, days || hours ? `${hours}h` : null, `${String(minutes).padStart(days || hours ? 2 : 1, '0')}m`];
+  const left = parts.filter(Boolean).join(' ');
   return (
-    <Card onPress={onPress} style={styles.moment}>
-      <View style={{ flex: 1, paddingRight: 12 }}>
-        <Text style={type.cardTitle} numberOfLines={2}>{snippet.title || 'Untitled moment'}</Text>
-        {snippet.reflection ? (
-          <Text style={[type.reflection, { fontSize: 15, lineHeight: 21, color: colors.ink2, marginTop: 3 }]} numberOfLines={1}>
-            {snippet.reflection}
-          </Text>
-        ) : null}
-        <View style={styles.audience}>
-          <AudienceIcon size={12} color={colors.ink3} strokeWidth={iconStroke} />
-          <Text style={styles.audienceText}>
-            {shared ? 'Shared with friends' : 'Just for me'}
-            {kindLabel(snippet.kind) ? ` · ${kindLabel(snippet.kind)}` : ''}
-          </Text>
-        </View>
-      </View>
-      {cover ? <MediaThumb item={cover} style={styles.thumb} rounded={12} /> : null}
-    </Card>
+    <View style={styles.countdown} accessibilityLabel={`Opens on Sunday, in ${days} days ${hours} hours ${minutes} minutes`}>
+      <Clock size={13} color={colors.accent} strokeWidth={iconStroke} />
+      <Text style={styles.countdownText}>
+        Opens in <Text style={styles.countdownTime}>{left}</Text>
+      </Text>
+    </View>
   );
 }
 
 const LABEL_W = 52;
 
 const styles = StyleSheet.create({
+  // The wordmark is 1287×439.
+  wordmark: { width: 112, height: 112 * (439 / 1287), alignSelf: 'center', marginTop: 4, marginBottom: 4 },
   prompt: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, marginBottom: 22 },
   timeline: { position: 'relative' },
   rail: {
@@ -228,23 +210,19 @@ const styles = StyleSheet.create({
   dayRow: { flexDirection: 'row', alignItems: 'stretch', marginBottom: 12, minHeight: 34 },
   labelCol: { width: LABEL_W, marginRight: 12, alignItems: 'center', justifyContent: 'center' },
   dayLabel: {
-    fontSize: 16,
+    fontSize: 17,
     color: colors.ink2,
     backgroundColor: colors.bg,
     paddingVertical: 4,
     textAlign: 'center',
     minWidth: 40,
   },
-  moment: { flexDirection: 'row', alignItems: 'center', padding: 14, paddingLeft: 16 },
-  thumb: { width: 64, height: 64 },
-  audience: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
-  audienceText: { fontSize: 12, color: colors.ink3 },
-  addSlot: { height: 58, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
-  todayPill: { backgroundColor: colors.accentSoft, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 },
-  todayPillText: { color: colors.accent, fontSize: 14, fontWeight: '500' },
-  addInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginRight: 40 },
-  addText: { color: colors.accent, fontSize: 16, fontWeight: '500' },
+  countdown: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10 },
+  countdownText: { fontSize: 14, color: colors.ink2 },
+  countdownTime: { color: colors.accent, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  addText: { color: colors.accent, fontSize: 17, fontWeight: '500' },
+  addAny: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: -8, marginBottom: 22 },
+  waiting: { backgroundColor: colors.ink3, opacity: 0.55 },
   emptyDay: { flex: 1, justifyContent: 'center' },
   dash: { width: 14, height: 1, backgroundColor: colors.hairlineStrong },
-  footnote: { textAlign: 'center', marginTop: 18, color: colors.ink3 },
 });

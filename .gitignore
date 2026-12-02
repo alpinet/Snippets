@@ -41,3 +41,7 @@ yarn-error.*
 /android
 
 .env
+
+# Your own photos for the "My photos" demo set. Never committed.
+/assets/demo-mine/*
+!/assets/demo-mine/.gitkeep

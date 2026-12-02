@@ -87,7 +87,7 @@ export function UserSearch() {
         <View key={u.id} style={styles.row}>
           <Avatar name={u.displayName} url={u.avatarUrl} size={40} />
           <View style={{ flex: 1 }}>
-            <Text style={[type.body, { fontSize: 16 }]}>{u.displayName}</Text>
+            <Text style={[type.body, { fontSize: 17 }]}>{u.displayName}</Text>
             <Text style={type.small}>@{u.username}</Text>
           </View>
           {u.relation === 'none' ? (
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     height: 48,
   },
-  input: { flex: 1, fontSize: 16, color: colors.ink },
+  input: { flex: 1, fontSize: 17, color: colors.ink },
   codeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
   codeInput: {
     height: 44, paddingHorizontal: 14, borderRadius: radius.md - 2, backgroundColor: colors.card,

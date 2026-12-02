@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { REACTIONS, type FriendWeek, type Snippet } from '../../lib/api';
 import { shareInvite } from '../../lib/invite';
 import { useFriends, useNudge, useSettings } from '../../lib/queries';
@@ -12,6 +12,8 @@ export type FriendsLayoutProps = {
   open: FriendWeek[]; // friends whose week is unlocked, with moments
   notPosted: FriendWeek[];
   sunday: boolean;
+  /** The week can still be kept (Sunday, or Monday/Tuesday for last week), so a nudge can help. */
+  canNudge: boolean;
   meId: string;
 };
 
@@ -28,8 +30,10 @@ export function NudgeRow({ fw, compact }: { fw: FriendWeek; compact?: boolean })
   const done = fw.nudged || nudge.isSuccess;
   return (
     <View style={[styles.row, compact && { paddingVertical: 2 }]}>
-      <Avatar name={fw.friend.displayName} url={fw.friend.avatarUrl} size={compact ? 28 : 40} />
-      <Text style={[type.body, { flex: 1, fontSize: compact ? 15 : 17 }]}>{fw.friend.displayName}</Text>
+      <Pressable onPress={() => openFriend(fw.friend.id)} style={styles.person}>
+        <Avatar name={fw.friend.displayName} url={fw.friend.avatarUrl} size={compact ? 28 : 40} />
+        <Text style={[type.body, { flex: 1, fontSize: compact ? 15 : 17 }]}>{fw.friend.displayName}</Text>
+      </Pressable>
       <TextButton
         title={done ? 'Nudged' : 'Nudge'}
         disabled={done || nudge.isPending}
@@ -56,8 +60,8 @@ export function MomentMeta({ snippet, style }: { snippet: Snippet; style?: objec
 }
 
 /** The end of the week's story: who's missing (with a quiet nudge on Sunday). */
-export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s week' }: {
-  notPosted: FriendWeek[]; sunday: boolean; text?: string;
+export function ClosingNote({ notPosted, canNudge, text = 'That’s everyone’s week' }: {
+  notPosted: FriendWeek[]; canNudge: boolean; text?: string;
 }) {
   const friends = useFriends();
   const settings = useSettings();
@@ -66,22 +70,14 @@ export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s w
     <View style={styles.closing}>
       <View style={styles.closingRule}>
         <View style={styles.rule} />
-        <Text style={[type.small, { color: colors.ink3 }]}>{text}</Text>
+        <Text style={[type.small, { color: colors.ink2 }]}>{text}</Text>
         <View style={styles.rule} />
       </View>
-      {notPosted.length ? (
-        sunday ? (
-          <View style={{ alignSelf: 'stretch', marginTop: 10 }}>
-            <Text style={[type.small, { textAlign: 'center', marginBottom: 6 }]}>Still to come</Text>
-            {notPosted.map((f) => (
-              <NudgeRow key={f.friend.id} fw={f} compact />
-            ))}
-          </View>
-        ) : (
-          <Text style={[type.small, { textAlign: 'center', marginTop: 8, color: colors.ink3 }]}>
-            {listNames(notPosted.map((f) => f.friend.displayName))} didn’t keep that week.
-          </Text>
-        )
+      {/* While they still can, the nudge card at the top covers who's missing. */}
+      {notPosted.length && !canNudge ? (
+        <Text style={[type.small, { textAlign: 'center', marginTop: 8, color: colors.ink2 }]}>
+          {listNames(notPosted.map((f) => f.friend.displayName))} didn’t keep that week.
+        </Text>
       ) : null}
       {few && settings.data ? (
         <View style={styles.invite}>
@@ -94,6 +90,7 @@ export function ClosingNote({ notPosted, sunday, text = 'That’s everyone’s w
 }
 
 const styles = StyleSheet.create({
+  person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   closing: { alignItems: 'center', marginTop: 32, paddingHorizontal: 8 },

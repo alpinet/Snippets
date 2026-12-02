@@ -19,6 +19,8 @@ const variant = {
 // Push Notifications. IOS_PERSONAL_TEAM=1 drops both entitlements so `expo run:ios --device`
 // works; Apple sign-in and push won't work in that build. Never set it for EAS builds.
 const PERSONAL_TEAM = process.env.IOS_PERSONAL_TEAM === '1';
+// Your personal team, so prebuild keeps signing set up and Xcode doesn't ask for a team.
+const LOCAL_TEAM_ID = process.env.APPLE_TEAM_ID ?? '2FGUT6ZXHH';
 
 const withoutPaidEntitlements: ConfigPlugin = (config) =>
   withEntitlementsPlist(config, (cfg) => {
@@ -45,8 +47,8 @@ const base: ExpoConfig = {
   "orientation": "portrait",
   "icon": "./assets/icon.png",
   "userInterfaceStyle": "light",
-  "backgroundColor": "#FAF8F5",
-  "primaryColor": "#BF6547",
+  "backgroundColor": "#FBF3EC",
+  "primaryColor": "#A85436",
   "ios": {
     "bundleIdentifier": "com.snippets.app",
     "buildNumber": "1",
@@ -117,6 +119,14 @@ const base: ExpoConfig = {
           "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAnalytics"]
         },
         {
+          "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCrashData",
+          "NSPrivacyCollectedDataTypeLinked": true,
+          "NSPrivacyCollectedDataTypeTracking": false,
+          "NSPrivacyCollectedDataTypePurposes": [
+            "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+          ]
+        },
+        {
           "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
           "NSPrivacyCollectedDataTypeLinked": true,
           "NSPrivacyCollectedDataTypeTracking": false,
@@ -132,7 +142,7 @@ const base: ExpoConfig = {
     "package": "com.snippets.app",
     "versionCode": 1,
     "adaptiveIcon": {
-      "backgroundColor": "#BF6547",
+      "backgroundColor": "#FBF3EC",
       "foregroundImage": "./assets/android-icon-foreground.png",
       "backgroundImage": "./assets/android-icon-background.png",
       "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -149,15 +159,15 @@ const base: ExpoConfig = {
       "expo-splash-screen",
       {
         "image": "./assets/splash-icon.png",
-        "imageWidth": 120,
+        "imageWidth": 220,
         "resizeMode": "contain",
-        "backgroundColor": "#FAF8F5"
+        "backgroundColor": "#FBF3EC"
       }
     ],
     [
       "expo-image-picker",
       {
-        "photosPermission": "Snippets uses photos and videos you choose from your library to create moments you share with friends.",
+        "photosPermission": "Snippets shows the photos you took each week so you can pick a few for your moments. Nothing leaves your phone unless you add it to a moment.",
         "cameraPermission": false,
         "microphonePermission": false
       }
@@ -167,7 +177,7 @@ const base: ExpoConfig = {
       "expo-notifications",
       {
         "icon": "./assets/notification-icon.png",
-        "color": "#BF6547"
+        "color": "#A85436"
       }
     ],
     "expo-video",
@@ -192,7 +202,7 @@ const withVariant = ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     ...base.ios,
     bundleIdentifier: variant.id,
-    ...(PERSONAL_TEAM ? { usesAppleSignIn: false } : null),
+    ...(PERSONAL_TEAM ? { usesAppleSignIn: false, appleTeamId: LOCAL_TEAM_ID } : null),
     ...(SITE_HOST ? { associatedDomains: [`applinks:${SITE_HOST}`] } : null),
   },
   android: {

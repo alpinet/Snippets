@@ -56,6 +56,22 @@ test('publishing only opens on Sunday', async () => {
   expect((await api.myWeek(currentWeekStart())).status).toBe('published');
 });
 
+test('grace window: last week can still be kept on Monday and Tuesday, not after', async () => {
+  const wk = currentWeekStart();
+  setClockOffset(6 * 86_400_000); // the Tuesday after
+  await expect(api.publishWeek(currentWeekStart())).rejects.toThrow('Sunday');
+  await expect(api.publishWeek(wk)).resolves.toBeUndefined();
+  expect((await api.myWeek(wk)).status).toBe('published');
+});
+
+test('grace window closes on Wednesday', async () => {
+  const wk = currentWeekStart();
+  setClockOffset(7 * 86_400_000);
+  await expect(api.publishWeek(wk)).rejects.toThrow('no longer');
+  await expect(api.backfillWeek(wk)).resolves.toBeUndefined();
+  expect((await api.myWeek(wk)).status).toBe('backfilled');
+});
+
 test('unlock: friends stay locked until you keep your week', async () => {
   toSunday();
   const wk = currentWeekStart();
@@ -128,6 +144,14 @@ test('one nudge per friend per week', async () => {
   expect(jess.nudged).toBe(true);
 });
 
+test('midweek, a nudge is about the week just ended, and shows as sent', async () => {
+  const lastWeek = addDays(currentWeekStart(), -7);
+  const missing = (await api.friendsWeek(lastWeek)).filter((f) => !f.posted);
+  expect(missing.length).toBeGreaterThan(0);
+  await api.nudge(missing[0].friend.id);
+  expect((await api.friendsWeek(lastWeek)).find((f) => f.friend.id === missing[0].friend.id)?.nudged).toBe(true);
+});
+
 test('cannot react to or comment on a locked snippet', async () => {
   toSunday();
   const wk = currentWeekStart();
@@ -138,4 +162,20 @@ test('cannot react to or comment on a locked snippet', async () => {
   await expect(api.comment(lockedId, 'hi')).rejects.toThrow('Not allowed');
   await api.publishWeek(wk);
   await expect(api.react(lockedId, 'heart')).resolves.toBeUndefined();
+});
+
+test('blocked people can be listed and unblocked', async () => {
+  const friend = (await api.friends())[0];
+  await api.blockUser(friend.id);
+  expect((await api.blockedUsers()).map((p) => p.id)).toEqual([friend.id]);
+  expect((await api.friends()).some((f) => f.id === friend.id)).toBe(false);
+  await api.unblockUser(friend.id);
+  expect(await api.blockedUsers()).toEqual([]);
+});
+
+test('account shows how you signed in', async () => {
+  expect(await api.account()).toEqual({ email: 'a@b.co', provider: 'email' });
+  await api.updateEmail('new@b.co');
+  expect((await api.account()).email).toBe('new@b.co');
+  await expect(api.updatePassword('short')).rejects.toThrow();
 });

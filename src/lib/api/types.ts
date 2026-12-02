@@ -40,17 +40,63 @@ export type Comment = {
 /** Every moment is explicitly kept for yourself or shared with friends. There is no default. */
 export type Visibility = 'private' | 'friends';
 
-/** Optional: what kind of moment this was. Lets Lookback gather threads ("Your firsts this year"). */
-export type MomentKind = 'small_joy' | 'first_time' | 'proud_of' | 'hard_but_worth_it' | 'people';
-export const MOMENT_KINDS: { kind: MomentKind; label: string; prompt: string; thread: string }[] = [
-  { kind: 'small_joy', label: 'Small joy', prompt: 'What made this small thing feel good?', thread: 'Small joys' },
-  { kind: 'first_time', label: 'First time', prompt: 'What was new for you here?', thread: 'Your firsts' },
-  { kind: 'proud_of', label: 'Proud of', prompt: 'What did it take to get here?', thread: 'Things you were proud of' },
-  { kind: 'hard_but_worth_it', label: 'Hard but worth it', prompt: 'What made it worth it?', thread: 'Hard but worth it' },
-  { kind: 'people', label: 'People', prompt: 'What do you appreciate about them?', thread: 'Your people' },
+/** The kinds Snippets suggests. Each has its own question and Lookback thread. */
+export type BuiltinKind =
+  | 'small_joy' | 'first_time' | 'proud_of' | 'hard_but_worth_it' | 'people'
+  | 'adventure' | 'made_something' | 'grateful' | 'funny' | 'quiet';
+/**
+ * Optional: what kind of moment this was. Lets Lookback gather threads ("Your firsts this year").
+ * Either a built-in key ("small_joy") or one you made up, stored as you wrote it ("Climbing").
+ */
+export type MomentKind = BuiltinKind | (string & {});
+export const MAX_KIND_LENGTH = 30;
+export const MOMENT_KINDS: { kind: BuiltinKind; label: string; emoji: string; prompt: string; thread: string }[] = [
+  { kind: 'small_joy', label: 'Small joy', emoji: '🌼', prompt: 'What made this small thing feel good?', thread: 'Small joys' },
+  { kind: 'first_time', label: 'First time', emoji: '✨', prompt: 'What was new for you here?', thread: 'Your firsts' },
+  { kind: 'people', label: 'People', emoji: '🫶', prompt: 'What do you appreciate about them?', thread: 'Your people' },
+  { kind: 'proud_of', label: 'Proud of', emoji: '🏆', prompt: 'What did it take to get here?', thread: 'Things you were proud of' },
+  { kind: 'adventure', label: 'Adventure', emoji: '🧭', prompt: 'Where did it take you?', thread: 'Adventures' },
+  { kind: 'funny', label: 'Made me laugh', emoji: '😂', prompt: 'What made it so funny?', thread: 'Things that made you laugh' },
+  { kind: 'grateful', label: 'Grateful for', emoji: '🙏', prompt: 'What are you thankful for here?', thread: 'Things you were grateful for' },
+  { kind: 'made_something', label: 'Made something', emoji: '🎨', prompt: 'What went into making it?', thread: 'Things you made' },
+  { kind: 'quiet', label: 'Quiet moment', emoji: '🍃', prompt: 'What did the quiet give you?', thread: 'Quiet moments' },
+  { kind: 'hard_but_worth_it', label: 'Hard but worth it', emoji: '⛰️', prompt: 'What made it worth it?', thread: 'Hard but worth it' },
 ];
-export const isMomentKind = (k: unknown): k is MomentKind => MOMENT_KINDS.some((m) => m.kind === k);
-export const kindLabel = (k: MomentKind | null) => (k ? MOMENT_KINDS.find((m) => m.kind === k)?.label ?? null : null);
+/** A moment can be several kinds at once ("Adventure" and "People"), up to this many. */
+export const MAX_KINDS = 3;
+/** Your own kinds share one emoji. */
+export const CUSTOM_KIND_EMOJI = '🏷️';
+const builtin = (k: unknown) => MOMENT_KINDS.find((m) => m.kind === k);
+export const isBuiltinKind = (k: unknown): k is BuiltinKind => !!builtin(k);
+/** Any non-empty kind up to 30 characters, built-in or your own. */
+export const isMomentKind = (k: unknown): k is MomentKind =>
+  typeof k === 'string' && k.trim().length > 0 && k.trim().length <= MAX_KIND_LENGTH;
+export const kindLabel = (k: MomentKind | null | undefined) => (k ? builtin(k)?.label ?? k : null);
+export const kindEmoji = (k: MomentKind) => builtin(k)?.emoji ?? CUSTOM_KIND_EMOJI;
+/** "🌼 Small joy · 🫶 People", for a line under a moment. */
+export const kindsLine = (kinds: MomentKind[]) => kinds.map((k) => `${kindEmoji(k)} ${kindLabel(k)}`).join(' · ');
+/** The thread's name in Lookback: "Your firsts", or your own kind as you wrote it. */
+export const kindThread = (k: MomentKind) => builtin(k)?.thread ?? k;
+/** The question a kind asks; your own kinds keep the general questions. */
+export const kindPrompt = (k: MomentKind | null) => (k ? builtin(k)?.prompt ?? null : null);
+
+/** Trimmed, no blanks, no repeats, in the order chosen. (The 3-kind limit is checked on save.) */
+export const cleanKinds = (kinds: string[]): MomentKind[] =>
+  [...new Set(kinds.map((k) => k.trim()).filter((k) => k.length > 0))];
+
+/**
+ * Turn typed text into a kind: a built-in when it matches one's label ("small joy" → small_joy),
+ * an existing kind of yours when it matches ignoring case, otherwise the text itself, tidied.
+ */
+export function normalizeKind(text: string, yours: MomentKind[] = []): MomentKind | null {
+  const t = text.trim().replace(/\s+/g, ' ').slice(0, MAX_KIND_LENGTH);
+  if (!t) return null;
+  const low = t.toLowerCase();
+  const b = MOMENT_KINDS.find((m) => m.label.toLowerCase() === low || m.kind === low.replace(/ /g, '_'));
+  if (b) return b.kind;
+  // A new kind starts with a capital, like the built-in labels ("night swims" → "Night swims").
+  return yours.find((k) => !isBuiltinKind(k) && k.toLowerCase() === low) ?? t[0].toUpperCase() + t.slice(1);
+}
 
 /** A dated note added to a past moment later ("A year later, I still think about this"). Only ever the owner's. */
 export type LookbackNote = {
@@ -69,7 +115,10 @@ export type Snippet = {
   title: string;
   reflection: string;
   visibility: Visibility;
-  kind: MomentKind | null;
+  /** What kind of moment this was: none, one, or a few (built-in or your own), in the order you chose. */
+  kinds: MomentKind[];
+  /** Friends who were there. Seen wherever the moment is seen. */
+  tagged: Profile[];
   /** Your own looking-back notes, oldest first. Always empty on other people's moments. */
   notes: LookbackNote[];
   media: MediaItem[];
@@ -80,12 +129,29 @@ export type Snippet = {
 
 export type WeekStatus = 'draft' | 'published' | 'backfilled';
 
+/** How the week was, from 1 (hard) to 5 (great). Private, like the reflection. */
+export type WeekRating = 1 | 2 | 3 | 4 | 5;
+export const WEEK_RATINGS: { value: WeekRating; label: string; prompt: string; plural: string }[] = [
+  { value: 5, label: 'Great', prompt: 'What made it great?', plural: 'Great weeks' },
+  { value: 4, label: 'Good', prompt: 'What made it good?', plural: 'Good weeks' },
+  { value: 3, label: 'Okay', prompt: 'What will you remember about it?', plural: 'Okay weeks' },
+  { value: 2, label: 'Low', prompt: 'What made it a low week?', plural: 'Low weeks' },
+  { value: 1, label: 'Hard', prompt: 'What made it hard?', plural: 'Hard weeks' },
+];
+export const isWeekRating = (r: unknown): r is WeekRating => WEEK_RATINGS.some((x) => x.value === r);
+export const ratingMeta = (r: WeekRating | null | undefined) => WEEK_RATINGS.find((x) => x.value === r);
+
+/** Your look back on a whole week: how it was and what made it that way. Never shown to anyone else. */
+export type WeekReflection = { line: string; rating: WeekRating | null };
+
 export type Week = {
   weekStart: ISODate;
   status: WeekStatus;
   publishedAt: string | null;
-  /** Your private one-line answer when you kept the week. Never shown to anyone else. */
+  /** Your private reflection on the week ("what made it good?"). Never shown to anyone else. */
   line: string | null;
+  /** How the week was. Private, like the line. */
+  rating: WeekRating | null;
   snippets: Snippet[];
 };
 
@@ -132,11 +198,16 @@ export type SnippetInput = {
   title: string;
   reflection: string;
   visibility: Visibility;
-  kind?: MomentKind | null;
+  kinds?: MomentKind[];
+  /** Friends to tag. Omitted leaves tags as they are. */
+  taggedIds?: string[];
   media: DraftMedia[];
 };
 
 export type Session = { userId: string; email: string | null } | null;
+
+/** How you signed in, for Account settings. */
+export type Account = { email: string | null; provider: 'email' | 'apple' | 'google' };
 
 export interface Api {
   readonly mode: 'supabase' | 'demo';
@@ -150,6 +221,10 @@ export interface Api {
   signInWithGoogle(): Promise<void>;
   signOut(): Promise<void>;
   deleteAccount(): Promise<void>;
+  account(): Promise<Account>;
+  /** Email accounts only. Supabase sends a confirmation link to the new address first. */
+  updateEmail(email: string): Promise<{ needsConfirmation: boolean }>;
+  updatePassword(password: string): Promise<void>;
 
   // Profile & settings
   me(): Promise<Profile>;
@@ -165,10 +240,10 @@ export interface Api {
   myArchive(): Promise<Week[]>;
   saveSnippet(input: SnippetInput, onProgress?: (fraction: number) => void): Promise<Snippet>;
   deleteSnippet(id: string): Promise<void>;
-  /** Keep your week on Sunday, optionally with its private one-line answer. */
-  publishWeek(weekStart: ISODate, line?: string): Promise<void>;
-  /** Set or clear (empty string) a week's private line. */
-  setWeekLine(weekStart: ISODate, line: string): Promise<void>;
+  /** Keep your week on Sunday, optionally rating it and saying what made it that way. */
+  publishWeek(weekStart: ISODate, reflection?: WeekReflection): Promise<void>;
+  /** Set a week's private rating and reflection; an empty line with no rating clears both. */
+  setWeekReflection(weekStart: ISODate, reflection: WeekReflection): Promise<void>;
   backfillWeek(weekStart: ISODate): Promise<void>;
   /** `shared`: friends can see it (marked for friends, and the week has been kept). */
   getSnippet(id: string): Promise<Snippet & { author: Profile; shared: boolean }>;
@@ -204,10 +279,12 @@ export interface Api {
   // Safety
   report(target: ReportTarget, reason: string): Promise<void>;
   blockUser(userId: string): Promise<void>;
+  blockedUsers(): Promise<Profile[]>;
+  unblockUser(userId: string): Promise<void>;
 }
 
 export type AnalyticsEvent =
-  | 'app_open' | 'friends_viewed' | 'invite_sent' | 'invite_accepted'
+  | 'app_open' | 'friends_viewed' | 'invite_sent' | 'invite_accepted' | 'profile_shared'
   | 'recap_shared' | 'archive_exported' | 'moment_saved' | 'week_shared' | 'week_kept';
 
 export type ReportTarget = { userId: string; snippetId?: string; commentId?: string };

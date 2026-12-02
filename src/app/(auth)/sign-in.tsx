@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import * as WebBrowser from 'expo-web-browser';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import {
   Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View,
@@ -8,7 +8,6 @@ import {
 import { BackBar } from '../../components/BackBar';
 import { Hairline, PrimaryButton, SecondaryButton, TextButton } from '../../components/ui';
 import { api } from '../../lib/api';
-import { links } from '../../lib/config';
 import { colors, gutter, radius, type } from '../../theme';
 
 // The native Apple button isn't bundled in Expo Go; real builds use it.
@@ -118,8 +117,8 @@ export default function SignIn() {
 
         <Text style={[type.small, styles.legal]}>
           By continuing you agree to the{' '}
-          <Text style={{ color: colors.ink }} onPress={() => WebBrowser.openBrowserAsync(links.terms)}>Terms</Text> and{' '}
-          <Text style={{ color: colors.ink }} onPress={() => WebBrowser.openBrowserAsync(links.privacy)}>Privacy Policy</Text>.
+          <Text style={{ color: colors.ink }} onPress={() => router.push('/legal/terms')}>Terms</Text> and{' '}
+          <Text style={{ color: colors.ink }} onPress={() => router.push('/legal/privacy')}>Privacy Policy</Text>.
         </Text>
         {api.mode === 'demo' ? (
           <Text style={[type.small, styles.legal]}>Demo mode: any sign-in method works with sample data.</Text>
@@ -139,8 +138,8 @@ const styles = StyleSheet.create({
     borderColor: colors.hairlineStrong,
     paddingHorizontal: 14,
     height: 50,
-    fontSize: 16,
+    fontSize: 17,
     color: colors.ink,
   },
-  legal: { textAlign: 'center', marginTop: 24, color: colors.ink3, lineHeight: 18 },
+  legal: { textAlign: 'center', marginTop: 24, color: colors.ink2, lineHeight: 18 },
 });

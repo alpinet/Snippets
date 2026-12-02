@@ -12,6 +12,7 @@
     "expo": "~57.0.31",
     "expo-apple-authentication": "~57.0.2",
     "expo-auth-session": "~57.0.16",
+    "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.19",
     "expo-crypto": "~57.0.4",
     "expo-device": "~57.0.2",
@@ -21,6 +22,7 @@
     "expo-image-manipulator": "~57.0.21",
     "expo-image-picker": "~57.0.20",
     "expo-linking": "~57.0.13",
+    "expo-media-library": "~57.0.6",
     "expo-notifications": "~57.0.24",
     "expo-print": "~57.0.2",
     "expo-router": "~57.0.29",
@@ -61,6 +63,7 @@
   "scripts": {
     "start": "expo start",
     "ios": "expo run:ios",
+    "ios:local": "IOS_PERSONAL_TEAM=1 SENTRY_DISABLE_AUTO_UPLOAD=true expo run:ios",
     "android": "expo run:android",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",

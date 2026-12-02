@@ -20,7 +20,7 @@ export function BackBar({ title, right, modal }: { title?: string; right?: React
       >
         <ChevronLeft size={26} color={colors.ink} strokeWidth={iconStroke} />
       </Pressable>
-      <Text style={[type.cardTitle, { fontSize: 16 }]} numberOfLines={1}>{title}</Text>
+      <Text style={[type.cardTitle, { fontSize: 17 }]} numberOfLines={1}>{title}</Text>
       <View style={[styles.side, { alignItems: 'flex-end' }]}>{right}</View>
     </View>
   );

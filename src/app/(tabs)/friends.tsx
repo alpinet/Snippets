@@ -1,57 +1,73 @@
+import { useMutation } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
-import { Lock, UserPlus } from 'lucide-react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Chapters } from '../../components/friends/Chapters';
-import { NudgeRow, type FriendsLayoutProps } from '../../components/friends/common';
-import { Highlights } from '../../components/friends/Highlights';
+import { ChevronLeft, ChevronRight, Search, UserPlus } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FriendSearch } from '../../components/friends/FriendSearch';
+import { RequestsCard } from '../../components/friends/RequestsCard';
 import { SharedWeek } from '../../components/friends/SharedWeek';
+import { SealedEnvelope, WaitingBoard } from '../../components/friends/WeekStatus';
+import { KeepWeekSheet } from '../../components/KeepWeekSheet';
 import {
-  Avatar, Card, EmptyState, ErrorNote, Hairline, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
+  EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
 import { track } from '../../lib/analytics';
-import { useFriendsWeek, useMe, useMyWeek, useRequests } from '../../lib/queries';
-import { formatWeekRange, isSunday, socialWeekStart } from '../../lib/week';
+import type { WeekReflection } from '../../lib/api';
+import { openEditor } from '../../lib/nav';
+import {
+  invalidateSnippets, keepPastWeek, useArchive, useFriendsWeek, useMe, useMyWeek, useRequests,
+} from '../../lib/queries';
+import { formatWeekRange, isSunday, keepableWeekStart, socialWeekStart } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
 
-// Three ways to read the week; the choice is remembered on this device.
-const LAYOUTS = [
-  { key: 'timeline', label: 'Our week' },
-  { key: 'chapters', label: 'Chapters' },
-  { key: 'highlights', label: 'Highlights' },
-] as const;
-const LAYOUT_KEY = 'friends-layout';
-type LayoutKey = (typeof LAYOUTS)[number]['key'];
-
 export default function Friends() {
-  const wk = socialWeekStart();
-  const sunday = isSunday();
+  const current = socialWeekStart();
+  const archive = useArchive();
+  // Weeks you can page through: the current exchange, then every earlier week you kept
+  // (keeping a week is what opens what friends shared in it).
+  const weeks = useMemo(() => {
+    const kept = (archive.data ?? [])
+      .filter((w) => w.status === 'published' && w.weekStart < current)
+      .map((w) => w.weekStart)
+      .sort((a, b) => b.localeCompare(a));
+    return [current, ...kept];
+  }, [archive.data, current]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const idx = Math.max(0, picked ? weeks.indexOf(picked) : 0);
+  const wk = weeks[idx];
+  const sunday = isSunday() && wk === current;
+  // Sunday, or the Monday/Tuesday grace window for the week just ended.
+  const canKeep = keepableWeekStart() === wk;
   const me = useMe();
   const week = useFriendsWeek(wk);
   const mine = useMyWeek(wk);
   const requests = useRequests();
-  const incoming = requests.data?.filter((r) => r.direction === 'incoming').length ?? 0;
-  const [layout, setLayoutState] = useState<LayoutKey>('timeline');
-  useEffect(() => {
-    AsyncStorage.getItem(LAYOUT_KEY)
-      .then((v) => {
-        if (LAYOUTS.some((l) => l.key === v)) setLayoutState(v as LayoutKey);
-      })
-      .catch(() => {});
-  }, []);
-  const setLayout = (v: LayoutKey) => {
-    setLayoutState(v);
-    AsyncStorage.setItem(LAYOUT_KEY, v).catch(() => {});
-  };
-  const scroller = useRef<ScrollView>(null);
-  const insets = useSafeAreaInsets();
+  const incomingList = requests.data?.filter((r) => r.direction === 'incoming') ?? [];
+  const incoming = incomingList.length;
 
   const all = week.data ?? [];
   const notPosted = all.filter((f) => !f.posted);
   const locked = all.filter((f) => f.posted && !f.unlocked);
   const open = all.filter((f) => f.unlocked && f.snippets.length);
+  const keptCount = all.filter((f) => f.posted).length;
+  const waitingTitle = sunday ? 'Still to keep theirs' : canKeep ? 'Haven’t kept last week yet' : 'Didn’t keep that week';
+
+  // Keeping your own week (Sunday, or last week through Tuesday) is what opens theirs.
+  const [keeping, setKeeping] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const myMoments = mine.data?.snippets ?? [];
+  const keep = useMutation({
+    mutationFn: (reflection: WeekReflection) => keepPastWeek(wk, reflection),
+    onSuccess: async () => {
+      setKeeping(false);
+      track('week_kept', { moments: myMoments.length, from: 'friends' });
+      await invalidateSnippets();
+      await refresh();
+    },
+  });
+  const keepAction = myMoments.length
+    ? { title: sunday ? 'Keep your week' : 'Keep last week', run: () => setKeeping(true) }
+    : { title: sunday ? 'Add a moment to keep your week' : 'Add a moment to last week', run: () => openEditor({ weekStart: wk }) };
 
   // Reciprocity metric (§34): did people look at friends' weeks after sharing theirs?
   const hasOpen = open.length > 0;
@@ -65,13 +81,20 @@ export default function Friends() {
 
   return (
     <Screen
-      ref={scroller}
       refreshControl={<RefreshControl refreshing={week.isRefetching} onRefresh={refresh} tintColor={colors.ink3} />}
     >
       <ScreenHeader
         title="Friends"
-        subline={`Week of ${formatWeekRange(wk)}`}
         right={
+          <View style={styles.headerIcons}>
+          <Pressable
+            onPress={() => setSearching(true)}
+            hitSlop={12}
+            style={styles.headerIcon}
+            accessibilityLabel="Search friends"
+          >
+            <Search size={23} color={colors.ink} strokeWidth={iconStroke} />
+          </Pressable>
           <Pressable
             onPress={() => router.push('/friends/manage')}
             hitSlop={12}
@@ -81,8 +104,35 @@ export default function Friends() {
             <UserPlus size={24} color={colors.ink} strokeWidth={iconStroke} />
             {incoming ? <View style={styles.dot} /> : null}
           </Pressable>
+          </View>
         }
       />
+
+      <FriendSearch open={searching} onClose={() => setSearching(false)}>
+      {incomingList.length ? <RequestsCard incoming={incomingList} /> : null}
+      <View style={styles.weekNav}>
+        <Pressable
+          onPress={() => setPicked(weeks[idx + 1])}
+          disabled={idx >= weeks.length - 1}
+          hitSlop={12}
+          accessibilityLabel="Earlier week"
+          style={idx >= weeks.length - 1 && styles.navOff}
+        >
+          <ChevronLeft size={22} color={colors.ink} strokeWidth={iconStroke} />
+        </Pressable>
+        <Text style={[type.subline, styles.weekLabel]}>
+          {idx === 0 ? `${isSunday() ? 'This week' : 'Last week'} · ` : 'Week of '}{formatWeekRange(wk)}
+        </Text>
+        <Pressable
+          onPress={() => setPicked(idx <= 1 ? null : weeks[idx - 1])}
+          disabled={idx === 0}
+          hitSlop={12}
+          accessibilityLabel="Later week"
+          style={idx === 0 && styles.navOff}
+        >
+          <ChevronRight size={22} color={colors.ink} strokeWidth={iconStroke} />
+        </Pressable>
+      </View>
 
       {week.isLoading || mine.isLoading ? (
         <Loading />
@@ -98,87 +148,55 @@ export default function Friends() {
         <>
           {open.length ? (
             <>
-              <View style={styles.switcher}>
-                {LAYOUTS.map((l) => (
-                  <Pressable
-                    key={l.key}
-                    onPress={() => setLayout(l.key)}
-                    style={[styles.switch, layout === l.key && styles.switchOn]}
-                  >
-                    <Text style={[styles.switchText, layout === l.key && { color: colors.ink }]}>{l.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <FriendsLayout
-                kind={layout}
-                props={{ weekStart: wk, open, notPosted, sunday, meId: me.data?.id ?? '' }}
-                onJump={(y) => scroller.current?.scrollTo({ y: Math.max(0, y - insets.top - 4), animated: true })}
+              {/* The latest week only: nudging about an older one would just be a reminder of a miss. */}
+              {idx === 0 ? <WaitingBoard notPosted={notPosted} kept={keptCount} total={all.length} title={waitingTitle} /> : null}
+              <SharedWeek
+                weekStart={wk}
+                open={open}
+                notPosted={notPosted}
+                sunday={sunday}
+                canNudge={idx === 0}
+                meId={me.data?.id ?? ''}
               />
             </>
           ) : (
             <>
-              {sunday && notPosted.length ? (
-                <Card style={styles.listCard}>
-                  <Text style={[type.cardTitle, { marginBottom: 6 }]}>Haven’t kept their week yet</Text>
-                  {notPosted.map((f) => (
-                    <NudgeRow key={f.friend.id} fw={f} />
-                  ))}
-                </Card>
-              ) : null}
+              <SealedEnvelope locked={locked} canKeep={canKeep} actionTitle={keepAction.title} onAction={keepAction.run} />
+              {idx === 0 ? <WaitingBoard notPosted={notPosted} kept={keptCount} total={all.length} title={waitingTitle} /> : null}
 
-              {locked.length ? (
-                <Card style={styles.listCard}>
-                  <Text style={[type.cardTitle, { marginBottom: 6 }]}>
-                    {sunday ? 'Kept their week' : 'Kept that week'}
-                  </Text>
-                  {locked.map((f) => (
-                    <View key={f.friend.id} style={styles.row}>
-                      <Avatar name={f.friend.displayName} url={f.friend.avatarUrl} size={40} />
-                      <Text style={[type.body, { flex: 1, fontSize: 17 }]}>{f.friend.displayName}</Text>
-                      <Lock size={16} color={colors.ink2} strokeWidth={iconStroke} />
-                      <Text style={type.small}>{f.snippetCount ? `${f.snippetCount} shared` : 'kept privately'}</Text>
-                    </View>
-                  ))}
-                  <Hairline style={{ marginVertical: 12 }} />
-                  {sunday ? (
-                    <View style={styles.lockedFooter}>
-                      <Text style={[type.secondary, { flex: 1 }]}>Keep your week to see what they shared.</Text>
-                      <TextButton title="Your week" onPress={() => router.navigate('/')} />
-                    </View>
-                  ) : (
-                    <Text style={type.secondary}>
-                      You didn’t keep that week on its Sunday, so theirs stay tucked away. Sunday’s a fresh start.
-                    </Text>
-                  )}
-                </Card>
-              ) : null}
-
-              {!locked.length && !(sunday && notPosted.length) ? (
+              {!locked.length && !(idx === 0 && notPosted.length) ? (
                 <EmptyState
                   title={sunday ? 'Nothing shared yet' : 'A quiet week'}
                   body={sunday ? 'Moments show up here as friends keep their weeks today.' : 'Nobody shared anything that week. Sunday’s a fresh start.'}
                 />
               ) : null}
+
+              {idx < weeks.length - 1 ? (
+                <View style={{ alignItems: 'center', marginTop: 4 }}>
+                  <TextButton title="See an earlier week" onPress={() => setPicked(weeks[idx + 1])} />
+                </View>
+              ) : null}
             </>
           )}
         </>
       )}
+      </FriendSearch>
+      <KeepWeekSheet
+        visible={keeping}
+        count={myMoments.length}
+        sharedCount={myMoments.filter((x) => x.visibility === 'friends').length}
+        loading={keep.isPending}
+        onKeep={(reflection) => keep.mutate(reflection)}
+        onClose={() => setKeeping(false)}
+        title={sunday ? 'How was your week?' : 'How was last week?'}
+        action="Keep and open theirs"
+      />
     </Screen>
   );
 }
 
-function FriendsLayout({ kind, props, onJump }: { kind: LayoutKey; props: FriendsLayoutProps; onJump: (y: number) => void }) {
-  switch (kind) {
-    case 'timeline':
-      return <SharedWeek {...props} />;
-    case 'chapters':
-      return <Chapters {...props} onJump={onJump} />;
-    case 'highlights':
-      return <Highlights {...props} />;
-  }
-}
-
 const styles = StyleSheet.create({
+  headerIcons: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerIcon: { paddingTop: 6, paddingLeft: 12 },
   dot: {
     position: 'absolute',
@@ -191,11 +209,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.bg,
   },
-  listCard: { padding: 18, marginBottom: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
-  lockedFooter: { flexDirection: 'row', alignItems: 'center' },
-  switcher: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 12, padding: 3, marginBottom: 20 },
-  switch: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 9 },
-  switchOn: { backgroundColor: colors.card },
-  switchText: { fontSize: 13, fontWeight: '500', color: colors.ink2 },
+  weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
+  weekLabel: { flex: 1, textAlign: 'center' },
+  navOff: { opacity: 0.25 },
 });

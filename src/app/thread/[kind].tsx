@@ -4,23 +4,26 @@ import { StyleSheet, Text, View } from 'react-native';
 import { BackBar } from '../../components/BackBar';
 import { MediaThumb } from '../../components/media';
 import { Card, EmptyState, ErrorNote, Loading, Screen } from '../../components/ui';
-import { MOMENT_KINDS, isMomentKind } from '../../lib/api';
+import { isMomentKind, kindThread } from '../../lib/api';
 import { useArchive } from '../../lib/queries';
 import { formatLongDate, parseISODate, today } from '../../lib/week';
 import { colors, type } from '../../theme';
 
 /** Every moment of one kind ("Your firsts"), newest first, by year. A thread to read, not a tally. */
 export default function ThreadScreen() {
-  const { kind } = useLocalSearchParams<{ kind: string }>();
+  // kind is a moment kind, or "with" plus a person: every moment you tagged them in.
+  const { kind, person } = useLocalSearchParams<{ kind: string; person?: string }>();
   const archive = useArchive();
-  const meta = MOMENT_KINDS.find((m) => m.kind === kind);
+  const withPerson = kind === 'with' && person
+    ? (archive.data ?? []).flatMap((w) => w.snippets).flatMap((s) => s.tagged).find((p) => p.id === person)
+    : undefined;
   const thisYear = parseISODate(today()).getFullYear();
 
   const years = useMemo(() => {
-    if (!isMomentKind(kind)) return [];
+    if (!isMomentKind(kind) && kind !== 'with') return [];
     const moments = (archive.data ?? [])
       .flatMap((w) => w.snippets)
-      .filter((s) => s.kind === kind)
+      .filter((s) => (kind === 'with' ? s.tagged.some((p) => p.id === person) : s.kinds.includes(kind)))
       .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn));
     const out: { year: number; snippets: typeof moments }[] = [];
     for (const s of moments) {
@@ -29,18 +32,21 @@ export default function ThreadScreen() {
       out[out.length - 1].snippets.push(s);
     }
     return out;
-  }, [archive.data, kind]);
+  }, [archive.data, kind, person]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <BackBar title={meta?.thread} />
+      <BackBar title={withPerson ? `With ${withPerson.displayName}` : isMomentKind(kind) ? kindThread(kind) : undefined} />
       <Screen contentStyle={{ paddingTop: 8 }}>
         {archive.isLoading ? (
           <Loading />
         ) : archive.isError ? (
           <ErrorNote error={archive.error} onRetry={() => archive.refetch()} />
         ) : !years.length ? (
-          <EmptyState title="Nothing here yet" body="Mark a moment with this kind and it will gather here." />
+          <EmptyState
+            title="Nothing here yet"
+            body={kind === 'with' ? 'Tag them in a moment and it will gather here.' : 'Mark a moment with this kind and it will gather here.'}
+          />
         ) : (
           years.map(({ year, snippets }) => (
             <View key={year} style={{ marginBottom: 18 }}>

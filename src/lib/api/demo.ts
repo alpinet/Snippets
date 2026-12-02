@@ -2,14 +2,16 @@
 // Mirrors the server rules in supabase/migrations so the whole app can be exercised offline.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  addDays, currentWeekStart, dayIndex, isSunday, monthKey, now, today, weekStartOf, type ISODate,
+  addDays, currentWeekStart, dayIndex, isSunday, keepableWeekStart, monthKey, now, socialWeekStart, today, weekStartOf,
+  type ISODate,
 } from '../week';
 import {
-  isMomentKind,
-  type AnalyticsEvent, type Api, type Comment, type FriendRequest, type FriendWeek, type LookbackNote, type MediaItem,
+  MAX_KINDS, cleanKinds, isMomentKind, isWeekRating,
+  type Account, type AnalyticsEvent, type Api, type Comment, type FriendRequest, type FriendWeek, type LookbackNote, type MediaItem,
   type MomentKind, type MonthPicks, type Profile, type ReactionKind, type ReportTarget, type Session, type Settings,
-  type Snippet, type SnippetInput, type Visibility, type Week, type WeekStatus,
+  type Snippet, type SnippetInput, type Visibility, type Week, type WeekRating, type WeekReflection, type WeekStatus,
 } from './types';
+import { MINE_PREFIX, myManifest, resolveMine } from './myPhotos';
 
 const KEY = 'snippets-demo-v1';
 const ME = 'me';
@@ -18,11 +20,19 @@ type DProfile = { id: string; username: string | null; displayName: string; avat
 type DWeek = { userId: string; weekStart: ISODate; status: WeekStatus; publishedAt: string | null };
 type DSnippet = {
   id: string; userId: string; weekStart: ISODate; happenedOn: ISODate; title: string;
-  reflection: string; visibility: Visibility; kind: MomentKind | null; createdAt: string; media: MediaItem[];
+  reflection: string; visibility: Visibility; kinds: MomentKind[]; createdAt: string; media: MediaItem[];
+  /** Before a moment could be several kinds; read once to fill `kinds`. */
+  kind?: MomentKind | null;
+  /** Friends tagged in the moment (ids). */
+  tagged?: string[];
 };
 type DNote = LookbackNote & { userId: string };
+export type PhotoSet = 'sample' | 'mine';
+
 type DB = {
-  session: { userId: string; email: string | null } | null;
+  /** Which sample data this is: stock photos, or your own from assets/demo-mine. */
+  photoSet?: PhotoSet;
+  session: { userId: string; email: string | null; provider?: Account['provider'] } | null;
   profiles: Record<string, DProfile>;
   weeks: DWeek[];
   snippets: DSnippet[];
@@ -32,8 +42,16 @@ type DB = {
   nudges: { from: string; to: string; weekStart: ISODate }[];
   // Owner-only, like the lookback_notes / week_lines / month_picks tables.
   notes: DNote[];
-  weekLines: { userId: string; weekStart: ISODate; line: string }[];
+  weekLines: { userId: string; weekStart: ISODate; line: string | null; rating?: WeekRating | null }[];
   monthPicks: { userId: string; month: string; snippetId: string }[];
+  /** Set once the sample moments have been given kinds (demo data created before kinds existed had none). */
+  kindsSeeded?: boolean;
+  /** Set once the sample moments have been given tagged friends. */
+  tagsSeeded?: boolean;
+  /** Set once your sample kept weeks have been given ratings. */
+  ratingsSeeded?: boolean;
+  /** Set once rated sample weeks without words have been given a reflection. */
+  reflectionsSeeded?: boolean;
   blocks?: string[];
   events?: { name: AnalyticsEvent; props: Record<string, unknown>; at: string }[];
   reports?: (ReportTarget & { reason: string })[];
@@ -78,6 +96,20 @@ const MOMENTS: [string, string][] = [
 ];
 let momentCursor = 0;
 
+const SEED_KINDS: (MomentKind | null)[] = ['small_joy', 'first_time', null, 'people', 'proud_of', 'small_joy', 'hard_but_worth_it', null];
+// How your sample kept weeks went, newest first (cycled), so "Your year in weeks" has some shape.
+const SEED_RATINGS: WeekRating[] = [4, 5, 3, 4, 2, 4, 5, 3, 1, 4, 4, 3];
+// What made each sample week that way, by rating.
+const SEED_REFLECTIONS: Record<WeekRating, string[]> = {
+  5: ['Saw old friends and laughed until it hurt.', 'Everything I tried actually worked.'],
+  4: ['Long walks, good food, early nights.', 'Got outside every day.', 'Small wins added up.'],
+  3: ['Nothing big. Steady, and that was fine.', 'Busy, but I kept up.'],
+  2: ['Tired most of the week. Slept a lot.', 'Work ate everything.'],
+  1: ['Missed home. Called Mom twice and it helped.'],
+};
+// Who was there, for your own sample moments (cycled), so "Your people" in Lookback has something to show.
+const SEED_TAGS: string[][] = [['sarah'], [], ['jess', 'mike'], [], ['sarah'], ['priya'], [], ['mike']];
+
 function seed(): DB {
   photoCursor = 0;
   momentCursor = 0;
@@ -121,7 +153,8 @@ function seed(): DB {
       const s: DSnippet = {
         id: uid(), userId, weekStart, happenedOn: addDays(weekStart, d), title, reflection,
         visibility: privateAt.includes(i) ? 'private' : 'friends',
-        kind: null,
+        // Your own demo moments carry a kind most of the time, so Lookback's threads have something to gather.
+        kinds: userId === ME && SEED_KINDS[momentCursor % SEED_KINDS.length] ? [SEED_KINDS[momentCursor % SEED_KINDS.length]!] : [],
         createdAt: `${addDays(weekStart, d)}T12:00:00Z`,
         media: Array.from({ length: photos[i % photos.length] }, photo),
       };
@@ -175,7 +208,9 @@ function seed(): DB {
     .filter((s) => s.userId === ME && s.weekStart < cw)
     .sort((a, b) => b.happenedOn.localeCompare(a.happenedOn));
   mineKept.forEach((s, i) => {
-    if (i % 2 === 0) s.kind = KINDS[(i / 2) % KINDS.length];
+    if (i % 2 === 0) s.kinds = [KINDS[(i / 2) % KINDS.length]];
+    // A few carry two kinds, the way real moments often do.
+    if (i % 6 === 0) s.kinds.push('people');
   });
   const note = (s: DSnippet | undefined, body: string, daysAfter: number) => {
     if (!s) return;
@@ -209,6 +244,73 @@ function seed(): DB {
   return db;
 }
 
+/** Your own moments in place of the sample ones; friends' weeks stay as sampled. Null without a manifest. */
+function seedMine(): DB | null {
+  const m = myManifest();
+  if (!m) return null;
+  const db = seed();
+  const t = today();
+  const cw = currentWeekStart();
+  db.photoSet = 'mine';
+  db.snippets = db.snippets.filter((s) => s.userId !== ME);
+  const kept = new Set(db.snippets.map((s) => s.id));
+  db.reactions = db.reactions.filter((r) => kept.has(r.snippetId));
+  db.comments = db.comments.filter((c) => kept.has(c.snippetId));
+  db.weeks = db.weeks.filter((w) => w.userId !== ME);
+  db.weekLines = db.weekLines.filter((l) => l.userId !== ME);
+  db.notes = db.notes.filter((n) => n.userId !== ME);
+  db.monthPicks = [];
+  db.profiles[ME] = { id: ME, username: m.profile.username, displayName: m.profile.displayName, avatarUri: null };
+  for (const p of m.people) {
+    db.profiles[p.id] = { id: p.id, username: null, displayName: p.displayName, avatarUri: null };
+    db.friendships.push({ id: `f-${p.id}`, requester: ME, recipient: p.id, status: 'accepted' });
+  }
+
+  for (const x of m.moments) {
+    if (x.date > t) continue;
+    const ws = weekStartOf(x.date);
+    if (!db.weeks.some((w) => w.userId === ME && w.weekStart === ws)) {
+      const draft = ws === cw;
+      db.weeks.push({ userId: ME, weekStart: ws, status: draft ? 'draft' : 'published', publishedAt: draft ? null : `${addDays(ws, 6)}T19:00:00Z` });
+    }
+    db.snippets.push({
+      id: uid(), userId: ME, weekStart: ws, happenedOn: x.date, title: x.title, reflection: x.reflection,
+      visibility: x.private ? 'private' : 'friends', kinds: x.kinds ?? (x.kind ? [x.kind] : []), createdAt: `${x.date}T12:00:00Z`,
+      tagged: x.tagged.filter((id) => db.profiles[id]),
+      media: x.photos.map((ph) => ({
+        id: uid(), kind: 'image', url: `${MINE_PREFIX}${ph.file}`, thumbUrl: null, cacheKey: `mine-${ph.file}`,
+        width: ph.width, height: ph.height, durationMs: null,
+      })),
+    });
+  }
+  for (const w of m.weeks) {
+    const ws = weekStartOf(w.date);
+    if (ws >= cw || !db.weeks.some((x) => x.userId === ME && x.weekStart === ws)) continue;
+    db.weekLines.push({ userId: ME, weekStart: ws, line: w.line, rating: w.rating });
+  }
+  const mine = db.snippets.filter((s) => s.userId === ME);
+  const byTitle = (title: string) => mine.find((s) => s.title === title);
+  for (const n of m.notes) {
+    const s = byTitle(n.title);
+    if (!s) continue;
+    const writtenOn = addDays(s.happenedOn, n.daysAfter) > t ? t : addDays(s.happenedOn, n.daysAfter);
+    db.notes.push({ id: uid(), snippetId: s.id, userId: ME, body: n.body, writtenOn, createdAt: `${writtenOn}T21:00:00Z` });
+  }
+  for (const title of m.picks) {
+    const s = byTitle(title);
+    if (s) db.monthPicks.push({ userId: ME, month: monthKey(s.happenedOn), snippetId: s.id });
+  }
+  // A few friends react to your shared moments, so they don't look ignored.
+  mine.filter((s) => s.visibility === 'friends' && s.weekStart < cw).forEach((s, i) => {
+    if (i % 2 === 0) db.reactions.push({ snippetId: s.id, userId: ['sarah', 'mike', 'jess', 'priya'][i % 4], kind: 'heart' });
+  });
+  db.kindsSeeded = db.tagsSeeded = db.ratingsSeeded = db.reflectionsSeeded = true;
+  return db;
+}
+
+/** True when assets/demo-mine has your photos and moments, so the "My photos" set can be used. */
+export const hasMyPhotos = () => myManifest() !== null;
+
 export class DemoApi implements Api {
   readonly mode = 'demo' as const;
   private db: DB | null = null;
@@ -226,10 +328,50 @@ export class DemoApi implements Api {
     this.db.settings.notifyReplies ??= true;
     for (const x of this.db.snippets) {
       x.visibility ??= 'friends';
-      x.kind ??= null;
+      // Moments saved when there was one kind per moment.
+      if (!x.kinds) {
+        x.kinds = x.kind ? [x.kind] : [];
+        delete x.kind;
+      }
+    }
+    if (!this.db.kindsSeeded) {
+      const mine = this.db.snippets.filter((x) => x.userId === ME);
+      if (!mine.some((x) => x.kinds.length)) {
+        mine.forEach((x, i) => {
+          const k = SEED_KINDS[i % SEED_KINDS.length];
+          x.kinds = k ? [k] : [];
+        });
+      }
+      this.db.kindsSeeded = true;
+    }
+    if (!this.db.tagsSeeded) {
+      const mine = this.db.snippets.filter((x) => x.userId === ME);
+      if (!mine.some((x) => x.tagged?.length)) mine.forEach((x, i) => { x.tagged = SEED_TAGS[i % SEED_TAGS.length]; });
+      this.db.tagsSeeded = true;
     }
     this.db.notes ??= [];
     this.db.weekLines ??= [];
+    if (!this.db.ratingsSeeded) {
+      this.db.weeks
+        .filter((w) => w.userId === ME && w.status !== 'draft')
+        .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
+        .forEach((w, i) => {
+          const rating = SEED_RATINGS[i % SEED_RATINGS.length];
+          const row = this.db!.weekLines.find((l) => l.userId === ME && l.weekStart === w.weekStart);
+          if (row) row.rating ??= rating;
+          else this.db!.weekLines.push({ userId: ME, weekStart: w.weekStart, line: null, rating });
+        });
+      this.db.ratingsSeeded = true;
+    }
+    if (!this.db.reflectionsSeeded) {
+      this.db.weekLines
+        .filter((l) => l.userId === ME && l.rating && !l.line)
+        .forEach((l, i) => {
+          const options = SEED_REFLECTIONS[l.rating!];
+          l.line = options[i % options.length];
+        });
+      this.db.reflectionsSeeded = true;
+    }
     this.db.monthPicks ??= [];
     this.sanitize(this.db);
     // Dev convenience (screenshots / QA): start signed in as the seeded user.
@@ -264,15 +406,24 @@ export class DemoApi implements Api {
     if (this.db) await AsyncStorage.setItem(KEY, JSON.stringify(this.db)).catch(() => {});
   }
 
-  /** Dev helper: wipe demo data back to the seed. */
-  async reset() {
+  /** Which sample data is loaded. */
+  async photoSet(): Promise<PhotoSet> {
+    return (await this.load()).photoSet ?? 'sample';
+  }
+
+  /** Dev helper: wipe demo data back to the seed (the same set unless another is given). */
+  async reset(set: PhotoSet = this.db?.photoSet ?? 'sample') {
     const session = (await this.load()).session;
-    this.db = seed();
+    this.db = (set === 'mine' ? seedMine() : null) ?? seed();
     this.db.session = session;
-    if (session) {
+    if (session && this.db.photoSet !== 'mine') {
       this.db.profiles[ME].username = 'alex';
       this.db.profiles[ME].displayName = 'Alex';
     }
+    await this.save();
+    // Reload so a fresh seed gets the same sample kinds, tags, ratings and reflections as upgraded data.
+    this.db = null;
+    await this.load();
     await this.save();
   }
 
@@ -289,7 +440,9 @@ export class DemoApi implements Api {
     const db = this.db!;
     return {
       id: s.id, userId: s.userId, weekStart: s.weekStart, happenedOn: s.happenedOn, title: s.title,
-      reflection: s.reflection, visibility: s.visibility, kind: s.kind ?? null, createdAt: s.createdAt, media: s.media,
+      reflection: s.reflection, visibility: s.visibility, kinds: s.kinds ?? [], createdAt: s.createdAt,
+      media: s.media.map((m) => (m.url.startsWith(MINE_PREFIX) ? { ...m, url: resolveMine(m.url) } : m)),
+      tagged: (s.tagged ?? []).filter((id) => db.profiles[id]).map((id) => this.profile(id)),
       // Looking-back notes are owner-only: other people's moments never carry them.
       notes: s.userId !== ME ? [] : db.notes
         .filter((n) => n.snippetId === s.id && n.userId === ME)
@@ -307,8 +460,9 @@ export class DemoApi implements Api {
     return this.db!.weeks.find((w) => w.userId === userId && w.weekStart === weekStart);
   }
 
-  private weekLine(weekStart: ISODate): string | null {
-    return this.db!.weekLines.find((l) => l.userId === ME && l.weekStart === weekStart)?.line ?? null;
+  private weekLine(weekStart: ISODate): { line: string | null; rating: WeekRating | null } {
+    const row = this.db!.weekLines.find((l) => l.userId === ME && l.weekStart === weekStart);
+    return { line: row?.line ?? null, rating: row?.rating ?? null };
   }
 
   private friendIds(): string[] {
@@ -352,9 +506,9 @@ export class DemoApi implements Api {
       this.listeners.delete(cb);
     };
   }
-  private async signIn(email: string | null) {
+  private async signIn(email: string | null, provider: Account['provider'] = 'email') {
     const db = await this.load();
-    db.session = { userId: ME, email };
+    db.session = { userId: ME, email, provider };
     await this.save();
     this.emit();
   }
@@ -369,16 +523,32 @@ export class DemoApi implements Api {
     return { needsConfirmation: false };
   }
   async signInWithApple() {
-    await this.signIn('demo@privaterelay.appleid.com');
+    await this.signIn('demo@privaterelay.appleid.com', 'apple');
   }
   async signInWithGoogle() {
-    await this.signIn('demo@gmail.com');
+    await this.signIn('demo@gmail.com', 'google');
   }
   async signOut() {
     const db = await this.load();
     db.session = null;
     await this.save();
     this.emit();
+  }
+  async account(): Promise<Account> {
+    const session = (await this.load()).session;
+    // Sessions from before the provider was stored: tell from the demo addresses.
+    const guess = session?.email?.endsWith('privaterelay.appleid.com') ? 'apple' : session?.email === 'demo@gmail.com' ? 'google' : 'email';
+    return { email: session?.email ?? null, provider: session?.provider ?? guess };
+  }
+  async updateEmail(email: string) {
+    const db = await this.load();
+    if (!email.includes('@')) throw new Error('That email doesn’t look right');
+    if (db.session) db.session.email = email.trim();
+    await this.save();
+    return { needsConfirmation: false };
+  }
+  async updatePassword(password: string) {
+    if (password.length < 8) throw new Error('Use at least 8 characters');
   }
   async deleteAccount() {
     this.db = seed();
@@ -432,7 +602,7 @@ export class DemoApi implements Api {
       weekStart,
       status: w?.status ?? 'draft',
       publishedAt: w?.publishedAt ?? null,
-      line: this.weekLine(weekStart),
+      ...this.weekLine(weekStart),
       snippets: db.snippets
         .filter((s) => s.userId === ME && s.weekStart === weekStart)
         .sort((a, b) => a.happenedOn.localeCompare(b.happenedOn) || a.createdAt.localeCompare(b.createdAt))
@@ -449,7 +619,7 @@ export class DemoApi implements Api {
           weekStart: w.weekStart,
           status: w.status,
           publishedAt: w.publishedAt,
-          line: this.weekLine(w.weekStart),
+          ...this.weekLine(w.weekStart),
           snippets: db.snippets
             .filter((s) => s.userId === ME && s.weekStart === w.weekStart)
             .sort((a, b) => a.happenedOn.localeCompare(b.happenedOn))
@@ -471,7 +641,13 @@ export class DemoApi implements Api {
     if (input.visibility !== 'private' && input.visibility !== 'friends') {
       throw new Error('Choose who this moment is for');
     }
-    if (input.kind != null && !isMomentKind(input.kind)) throw new Error('That isn’t a kind of moment');
+    // Mirrors snippets_kinds_check: up to 3, each a built-in key or your own, trimmed, up to 30 characters.
+    const kinds = input.kinds ? cleanKinds(input.kinds) : undefined;
+    if (kinds?.some((k) => !isMomentKind(k))) throw new Error('Keep each kind of moment to 30 characters');
+    if (kinds && kinds.length > MAX_KINDS) throw new Error(`A moment can be up to ${MAX_KINDS} kinds`);
+    const tagged = input.taggedIds ? [...new Set(input.taggedIds)] : undefined;
+    if (tagged?.some((id) => !this.friendIds().includes(id))) throw new Error('You can only tag friends');
+    if (tagged && tagged.length > 12) throw new Error('A moment can tag up to 12 friends');
     let s = input.id ? db.snippets.find((x) => x.id === input.id && x.userId === ME) : undefined;
     if (!s) {
       const count = db.snippets.filter((x) => x.userId === ME && x.weekStart === input.weekStart).length;
@@ -481,7 +657,7 @@ export class DemoApi implements Api {
       }
       s = {
         id: uid(), userId: ME, weekStart: input.weekStart, happenedOn: input.happenedOn, title: '', reflection: '',
-        visibility: input.visibility, kind: null, createdAt: now().toISOString(), media: [],
+        visibility: input.visibility, kinds: [], createdAt: now().toISOString(), media: [],
       };
       db.snippets.push(s);
     }
@@ -489,7 +665,8 @@ export class DemoApi implements Api {
     s.title = input.title.trim();
     s.reflection = input.reflection.trim();
     s.visibility = input.visibility;
-    s.kind = input.kind ?? null;
+    if (kinds) s.kinds = kinds;
+    if (tagged) s.tagged = tagged;
     s.media = input.media.map((m) =>
       m.local
         ? { id: uid(), kind: m.kind, url: m.uri, thumbUrl: null, cacheKey: m.uri, width: m.width, height: m.height, durationMs: m.durationMs }
@@ -519,10 +696,11 @@ export class DemoApi implements Api {
     await this.save();
   }
 
-  async publishWeek(weekStart: ISODate, line?: string) {
+  async publishWeek(weekStart: ISODate, reflection?: WeekReflection) {
     const db = await this.load();
-    if (weekStart !== currentWeekStart()) throw new Error('Only this week can be kept');
-    if (!isSunday()) throw new Error('You can keep your week on Sunday');
+    if (weekStart !== keepableWeekStart()) {
+      throw new Error(weekStart === currentWeekStart() ? 'You can keep your week on Sunday' : 'That week can no longer be kept');
+    }
     const w = this.weekRow(ME, weekStart);
     if (!w || !db.snippets.some((s) => s.userId === ME && s.weekStart === weekStart)) {
       throw new Error('Add at least one moment first');
@@ -532,17 +710,18 @@ export class DemoApi implements Api {
       w.publishedAt = now().toISOString();
     }
     await this.save();
-    if (line?.trim()) await this.setWeekLine(weekStart, line);
+    if (reflection && (reflection.line.trim() || reflection.rating)) await this.setWeekReflection(weekStart, reflection);
     await this.delay(null, 400);
   }
 
-  async setWeekLine(weekStart: ISODate, line: string) {
+  async setWeekReflection(weekStart: ISODate, { line, rating }: WeekReflection) {
     const db = await this.load();
     const text = line.trim();
-    if (text.length > 140) throw new Error('Keep it to one line');
+    if (text.length > 600) throw new Error('Keep it to a few lines');
+    if (rating !== null && !isWeekRating(rating)) throw new Error('Rate the week from hard to great');
     if (!this.weekRow(ME, weekStart)) throw new Error('Add at least one moment first');
     db.weekLines = db.weekLines.filter((l) => !(l.userId === ME && l.weekStart === weekStart));
-    if (text) db.weekLines.push({ userId: ME, weekStart, line: text });
+    if (text || rating) db.weekLines.push({ userId: ME, weekStart, line: text || null, rating });
     await this.save();
   }
 
@@ -640,7 +819,8 @@ export class DemoApi implements Api {
           weekStart: w.weekStart,
           status: w.status,
           publishedAt: w.publishedAt,
-          line: null, // weekly lines are owner-only
+          line: null, // weekly reflections and ratings are owner-only
+          rating: null,
           snippets: db.snippets
             .filter((s) => s.userId === friendId && s.weekStart === w.weekStart && s.visibility === 'friends')
             .map((s) => this.snippet(s)),
@@ -684,7 +864,8 @@ export class DemoApi implements Api {
   async nudge(friendId: string) {
     const db = await this.load();
     if (!this.friendIds().includes(friendId)) throw new Error('Not friends');
-    const wk = currentWeekStart();
+    // Like the server: on Sunday a nudge is about this week, any other day about the week just ended.
+    const wk = socialWeekStart();
     if (this.friendPosted(friendId, wk)) return;
     if (!db.nudges.some((n) => n.from === ME && n.to === friendId && n.weekStart === wk)) {
       db.nudges.push({ from: ME, to: friendId, weekStart: wk });
@@ -785,6 +966,17 @@ export class DemoApi implements Api {
     const db = await this.load();
     (db.blocks ??= []).push(userId);
     await this.removeFriend(userId);
+  }
+
+  async blockedUsers() {
+    const db = await this.load();
+    return [...new Set(db.blocks ?? [])].filter((id) => db.profiles[id]).map((id) => this.profile(id));
+  }
+
+  async unblockUser(userId: string) {
+    const db = await this.load();
+    db.blocks = (db.blocks ?? []).filter((id) => id !== userId);
+    await this.save();
   }
 
   async track(name: AnalyticsEvent, props?: Record<string, number | string | boolean>) {
