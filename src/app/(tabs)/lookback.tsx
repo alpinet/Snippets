@@ -18,6 +18,7 @@ import { kindColor } from '../../components/KindTag';
 import {
   peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
 } from '../../lib/lookback';
+import { celebrateWeekKept } from '../../lib/celebrate';
 import { weekInsights } from '../../lib/insights';
 import { invalidateSnippets, keepPastWeek, useArchive } from '../../lib/queries';
 import {
@@ -547,6 +548,7 @@ function WeekEntry({ week }: { week: Week }) {
     onSuccess: async () => {
       setSheet(false);
       await invalidateSnippets();
+      celebrateWeekKept(week.weekStart, week.snippets.length);
     },
   });
   const moments = useMemo(

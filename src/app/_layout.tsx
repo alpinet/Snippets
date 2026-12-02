@@ -11,6 +11,7 @@ import { api } from '../lib/api';
 import { AuthProvider, takePendingInvite, useAuth } from '../lib/auth';
 import { OnboardingContext } from '../lib/onboarding';
 import { walkthroughOnLaunch } from '../lib/walkthrough';
+import { CelebrationHost } from '../components/Celebration';
 import { track } from '../lib/analytics';
 import { redeemInvite } from '../lib/invite';
 import { identify, initMonitoring, reportError, wrapRoot } from '../lib/monitoring';
@@ -121,6 +122,7 @@ function Gate() {
         <Stack.Screen name="invite/[code]" />
         <Stack.Screen name="legal/[doc]" />
       </Stack>
+      <CelebrationHost />
     </OnboardingContext.Provider>
   );
 }

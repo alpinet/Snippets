@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Check, Clock, Plus, Sparkles } from 'lucide-react-native';
@@ -7,6 +6,7 @@ import { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { GettingStartedCard } from '../../components/HomeCards';
 import { KeepWeekSheet } from '../../components/KeepWeekSheet';
+import { celebrateWeekKept } from '../../lib/celebrate';
 import { WeekCalendar } from '../../components/WeekCalendar';
 import { MomentCard } from '../../components/MomentCard';
 import { Card, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader } from '../../components/ui';
@@ -36,9 +36,9 @@ export default function Home() {
     mutationFn: (reflection: WeekReflection) => api.publishWeek(wk, reflection),
     onSuccess: async (_, reflection) => {
       setKeeping(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       track('week_kept', { moments: count, shared: sharedCount, rated: reflection.rating !== null });
       await invalidateSnippets();
+      celebrateWeekKept(wk, count);
     },
   });
 

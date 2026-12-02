@@ -17,6 +17,7 @@ import {
   type MomentKind, type Visibility,
 } from '../../lib/api';
 import { track } from '../../lib/analytics';
+import { celebrate } from '../../lib/celebrate';
 import { pickMedia, type PickResult } from '../../lib/media';
 import { useOnline } from '../../lib/useOnline';
 import { invalidateSnippets, useArchive, useFriends, useMyWeek } from '../../lib/queries';
@@ -250,7 +251,15 @@ export default function EditSnippet() {
       return saved;
     },
     onSuccess: async () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (isEdit) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      else {
+        const n = (week.data?.snippets.length ?? 0) + 1;
+        celebrate({
+          type: 'moment',
+          cover: media[0] ? asItem(media[0]) : undefined,
+          subtitle: isPastWeek ? `Added to ${formatWeekRange(weekStart)}` : `${n} of 3 this week`,
+        });
+      }
       track('moment_saved', {
         media: media.length, backfill: isPastWeek, edit: isEdit, shared: visibility === 'friends', tagged: tagged.length,
       });

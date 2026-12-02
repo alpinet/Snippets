@@ -13,6 +13,7 @@ import {
 } from '../../components/ui';
 import { track } from '../../lib/analytics';
 import type { WeekReflection } from '../../lib/api';
+import { celebrateWeeksOpened } from '../../lib/celebrate';
 import { openEditor } from '../../lib/nav';
 import {
   invalidateSnippets, keepPastWeek, useArchive, useFriendsWeek, useMe, useMyWeek, useRequests,
@@ -63,6 +64,7 @@ export default function Friends() {
       track('week_kept', { moments: myMoments.length, from: 'friends' });
       await invalidateSnippets();
       await refresh();
+      celebrateWeeksOpened(wk, myMoments.length);
     },
   });
   const keepAction = myMoments.length

@@ -11,10 +11,11 @@ import { api, demoApi, type Settings } from '../../lib/api';
 import { inviteLink, profileLink } from '../../lib/config';
 import { inviteMessage } from '../../lib/invite';
 import { streaks } from '../../lib/streaks';
+import { celebrate } from '../../lib/celebrate';
 import { setWalkthroughOnLaunch, walkthroughOnLaunch } from '../../lib/walkthrough';
 import { hasMyPhotos } from '../../lib/api/demo';
 import { keys, queryClient, useArchive, useFriends, useMe, useSettings } from '../../lib/queries';
-import { addDays, currentWeekStart, isSunday, parseISODate, setClockOffset } from '../../lib/week';
+import { addDays, currentWeekStart, formatWeekRange, isSunday, parseISODate, setClockOffset } from '../../lib/week';
 import { colors, iconStroke, type } from '../../theme';
 
 export default function Profile() {
@@ -221,6 +222,19 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint?: string
   );
 }
 
+/** Demo: play each celebration in turn, using real moments for the photos. */
+async function previewCelebrations() {
+  const weeks = await api.myArchive();
+  const covers = weeks.flatMap((w) => w.snippets.map((x) => x.media[0])).filter(Boolean);
+  const wk = weeks[0]?.weekStart ?? currentWeekStart();
+  celebrate({ type: 'moment', cover: covers[0], subtitle: '2 of 3 this week' });
+  setTimeout(() => celebrate({ type: 'week', subtitle: `${formatWeekRange(wk)} · 3 moments`, streak: 3 }), 2200);
+  setTimeout(
+    () => celebrate({ type: 'unlock', title: 'Mike and Sarah', subtitle: '4 moments, opened', covers: covers.slice(1, 4) }),
+    5000,
+  );
+}
+
 function DemoTools(): ReactNode {
   const [sunday, setSunday] = useState(isSunday());
   const [mine, setMine] = useState(false);
@@ -272,6 +286,8 @@ function DemoTools(): ReactNode {
             <Toggle label="Use my photos" value={mine} onChange={switchSet} />
           </>
         ) : null}
+        <Hairline style={styles.sep} />
+        <Item label="Preview celebrations" onPress={previewCelebrations} />
         <Hairline style={styles.sep} />
         <Item
           label="Reset sample data"
