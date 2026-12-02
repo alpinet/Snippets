@@ -1,3 +1,5 @@
+/// <reference types="expo/types" />
+// ↑ Types for require.context. expo-env.d.ts adds the same reference but is git-ignored, so CI needs it here.
 // The "My photos" demo set: your own pictures and moments, kept in assets/demo-mine/ (git-ignored).
 // moments.json there describes each moment; see the README note in profile's Demo mode section.
 import { Image } from 'react-native';
