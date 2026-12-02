@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ImagePlus, Lock, Shuffle, Users } from 'lucide-react-native';
+import { ImagePlus, Lock, Users } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActionSheetIOS, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActionSheetIOS, Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Combo } from '../../components/Combo';
@@ -70,10 +70,13 @@ export default function EditSnippet() {
   const [reflection, setReflection] = useState('');
   // Deliberately no default: every moment is a choice between keeping it and sharing it.
   const [visibility, setVisibility] = useState<Visibility | null>(null);
-  // Optional, up to 3. The first kind chosen asks its question; the shuffle still cycles the general ones.
+  // Optional, up to 3. The first kind chosen puts its question first among the prompt chips.
   const [chosenKinds, setChosenKinds] = useState<MomentKind[]>([]);
-  const [promptIdx, setPromptIdx] = useState(() => Math.floor(Math.random() * PROMPTS.length));
   const [kindPrompt, setKindPrompt] = useState<string | null>(null);
+  /** The question picked from the chips, if any. Only a nudge: nothing is saved with it. */
+  const [prompt, setPrompt] = useState<string | null>(null);
+  // The kind's own question first, then the general ones.
+  const prompts = useMemo(() => [...new Set([...(kindPrompt ? [kindPrompt] : []), ...PROMPTS])], [kindPrompt]);
   const [tagged, setTagged] = useState<string[]>([]);
   /** Set when the day (and maybe the week) came from the photo, so the editor can say so. */
   const [fromPhoto, setFromPhoto] = useState<{ movedFrom?: ISODate; full?: ISODate; offer?: ISODate } | null>(null);
@@ -91,6 +94,15 @@ export default function EditSnippet() {
       }));
   }, [archive.data]);
   const [progress, setProgress] = useState<number | null>(null);
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardUp(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardUp(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const hydrated = useRef(false);
   const dirty = useRef(false);
 
@@ -334,6 +346,20 @@ export default function EditSnippet() {
           <Text style={[type.small, { marginBottom: 12 }]}>Adding to the week of {formatWeekRange(weekStart)}</Text>
         ) : null}
 
+        <Text style={[type.label, { marginBottom: 8 }]}>Give it a name</Text>
+        <TextInput
+          value={title}
+          onChangeText={(v) => {
+            dirty.current = true;
+            setTitle(v);
+          }}
+          placeholder="e.g. Philly day trip"
+          placeholderTextColor={colors.ink3}
+          style={[styles.input, { fontSize: 17, marginBottom: 18 }]}
+          maxLength={80}
+          returnKeyType="next"
+        />
+
         <View style={styles.mediaRow}>
           {media.map((m, i) => (
             <Pressable key={m.local ? m.uri : m.id} onPress={() => editMedia(i)} accessibilityLabel={`Photo ${i + 1}, options`}>
@@ -394,45 +420,45 @@ export default function EditSnippet() {
           </>
         ) : null}
 
-        <View style={[styles.promptRow, styles.label]}>
-          <Text style={[type.prompt, { flex: 1 }]}>{kindPrompt ?? PROMPTS[promptIdx]}</Text>
-          <Pressable
-            hitSlop={10}
-            onPress={() => {
-              if (kindPrompt) setKindPrompt(null);
-              else setPromptIdx((i) => (i + 1) % PROMPTS.length);
-            }}
-            accessibilityLabel="Ask a different question"
-          >
-            <Shuffle size={18} color={colors.ink2} strokeWidth={iconStroke} />
-          </Pressable>
-        </View>
+        <Text style={[type.label, styles.label]}>
+          A line about it <Text style={{ color: colors.ink3, fontWeight: '400' }}>Optional</Text>
+        </Text>
+        {/* A few questions to start from; pick one, or just write. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={{ marginHorizontal: -gutter, marginBottom: 10 }}
+          contentContainerStyle={{ paddingHorizontal: gutter, gap: 8 }}
+        >
+          {prompts.map((p) => {
+            const on = p === prompt;
+            return (
+              <Pressable
+                key={p}
+                onPress={() => setPrompt(on ? null : p)}
+                style={({ pressed }) => [styles.promptChip, on && styles.promptChipOn, pressed && { opacity: 0.7 }]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={[styles.promptChipText, on && { color: colors.accentInk }]}>{p}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {prompt ? <Text style={[type.prompt, { marginBottom: 8 }]}>{prompt}</Text> : null}
         <TextInput
           value={reflection}
           onChangeText={(v) => {
             dirty.current = true;
             setReflection(v);
           }}
-          placeholder="Write it for yourself. A line or two is plenty."
+          placeholder={prompt ? 'A line or two is plenty.' : 'Write it for yourself, or skip it.'}
           placeholderTextColor={colors.ink3}
           style={[styles.input, styles.multiline, type.reflection]}
           multiline
           maxLength={1000}
           textAlignVertical="top"
-        />
-
-        <Text style={[type.label, styles.label]}>Give it a name</Text>
-        <TextInput
-          value={title}
-          onChangeText={(v) => {
-            dirty.current = true;
-            setTitle(v);
-          }}
-          placeholder="e.g. Philly day trip"
-          placeholderTextColor={colors.ink3}
-          style={[styles.input, { fontSize: 17 }]}
-          maxLength={80}
-          returnKeyType="next"
         />
 
         <Text style={[type.label, styles.label]}>
@@ -473,6 +499,9 @@ export default function EditSnippet() {
 
       {/* The one required choice sits right beside Save, never below the fold. */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        {/* While you're typing or picking people and kinds, only Save stays; the audience comes back after. */}
+        {keyboardUp ? null : (
+        <>
         <View style={styles.audiences} accessibilityRole="radiogroup">
           {AUDIENCES.map(({ value, title: label, Icon }) => {
             const selected = visibility === value;
@@ -506,6 +535,8 @@ export default function EditSnippet() {
                     ? 'Friends who kept that week will see it.'
                     : 'Friends see it once you and they keep the week.'}
         </Text>
+        </>
+        )}
         <PrimaryButton title={saveLabel} onPress={() => save.mutate()} disabled={!canSave} />
       </View>
     </KeyboardAvoidingView>
@@ -559,7 +590,16 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   multiline: { minHeight: 120, lineHeight: 22 },
-  promptRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  promptChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairlineStrong,
+  },
+  promptChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  promptChipText: { fontSize: 14, color: colors.ink },
   note: {
     flexDirection: 'row',
     alignItems: 'center',
