@@ -7,7 +7,8 @@ import { Avatar, PrimaryButton } from '../ui';
 import { listNames, openFriend } from './common';
 
 // Muted stand-ins for photos you can't see yet: a hint of how much is waiting, never the photos themselves.
-const SEALED_TINTS = ['#E9E4DE', '#E3DDD6', '#ECE7E1', '#E1DBD4', '#E7E1DA', '#E4DED8'];
+// Soft warm stand-ins for photos you can't see yet, like prints face down.
+const SEALED_TINTS = ['#E8CDBB', '#E2C9C4', '#EAD9BF', '#DCCFC2', '#E6C8B6', '#DDD0C9'];
 
 /**
  * Everyone who kept the week, in one sealed envelope: their faces, how many moments are waiting,
@@ -47,7 +48,7 @@ export function SealedEnvelope({ locked, canKeep, actionTitle, onAction }: {
         <View style={styles.tiles}>
           {Array.from({ length: tiles }, (_, i) => (
             <View key={i} style={[styles.tile, { backgroundColor: SEALED_TINTS[i % SEALED_TINTS.length] }]}>
-              {i === tiles - 1 ? <Lock size={16} color={colors.ink3} strokeWidth={iconStroke} /> : null}
+              {i === tiles - 1 ? <Lock size={16} color="#FFFFFF" strokeWidth={iconStroke} /> : null}
             </View>
           ))}
         </View>

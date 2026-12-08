@@ -191,7 +191,11 @@ function seed(): DB {
   // Archive: ~5 months back with gaps (for backfill) and one unshared draft week.
   for (let w = 2; w <= 22; w++) {
     const ws = addDays(cw, -7 * w);
-    if (w % 2 === 0) add('sarah', ws, [1, 4], 'published', [1, 1]);
+    // Friends keep most weeks with two or three photos, so the Friends tab and their pages look lived in.
+    if (w % 2 === 0) add('sarah', ws, [1, 3, 5], 'published', [1, 1, 1]);
+    if (w % 3 !== 1) add('mike', ws, [0, 4], 'published', [1, 1]);
+    if (w % 2 === 1) add('priya', ws, [2, 3, 6], 'published', [1, 1, 1]);
+    if (w % 4 === 0) add('jess', ws, [1, 5], 'published', [1, 1]);
     if (w === 5 || w === 9 || w === 14) continue; // weeks I missed (backfill candidates)
     const status: WeekStatus = w === 7 ? 'draft' : w === 17 ? 'backfilled' : 'published';
     const count = 1 + ((w * 7) % 3);

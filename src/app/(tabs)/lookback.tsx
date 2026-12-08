@@ -634,7 +634,7 @@ const STICKY_H = 34;
 const styles = StyleSheet.create({
   // Month names as small grey labels between the weeks.
   monthDivider: { marginTop: 22, marginBottom: 2 },
-  monthName: { fontSize: 12, fontWeight: '600', color: colors.ink2, letterSpacing: 1.2 },
+  monthName: { fontSize: 12, fontWeight: '700', color: colors.accent, letterSpacing: 1.2 },
   stickyWrap: { position: 'absolute', top: 0, right: 12 },
   sticky: {
     height: STICKY_H,
@@ -649,7 +649,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  stickyText: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  stickyText: { fontSize: 14, fontWeight: '600', color: colors.accent },
   weekDates: { fontSize: 16, fontWeight: '600', color: colors.ink },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   ratingDot: { width: 8, height: 8, borderRadius: 4 },

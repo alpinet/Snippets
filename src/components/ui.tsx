@@ -108,8 +108,8 @@ export function TextButton({ title, onPress, color = colors.accent, disabled, st
   );
 }
 
-// One neutral tint for every avatar without a photo, so faces don't add colour to the interface.
-const AVATAR_TINTS = ['#E9E4DD'];
+// A few warm tints for avatars without a photo: calm, but not all the same grey.
+const AVATAR_TINTS = ['#EBD9CC', '#E6D5D2', '#E8DCCB', '#E2D6CE', '#EAD2C4'];
 
 export function Avatar({ name, url, size = 40 }: { name: string; url?: string | null; size?: number }) {
   const tint = AVATAR_TINTS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_TINTS.length];

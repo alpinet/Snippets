@@ -2,7 +2,7 @@
 import { Platform, TextStyle, ViewStyle } from 'react-native';
 
 export const colors = {
-  bg: '#FAF8F5', // soft off-white, faintest warm tint
+  bg: '#FBF5EF', // warm cream, close to the icon's
   card: '#FFFFFF',
   hairline: 'rgba(70, 52, 40, 0.09)',
   hairlineStrong: 'rgba(70, 52, 40, 0.16)',
@@ -15,7 +15,7 @@ export const colors = {
   accentBorder: 'rgba(168, 84, 54, 0.45)', // dashed "add" outlines
   shadow: '#5A4030',
   accentInk: '#FFFFFF',
-  fill: '#F3F0EC', // input / quiet fills
+  fill: '#F3EAE2', // input / quiet fills, warm
   danger: '#B4483A',
 };
 
