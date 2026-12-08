@@ -6,9 +6,8 @@ import { colors, iconStroke, type } from '../../theme';
 import { Avatar, PrimaryButton } from '../ui';
 import { listNames, openFriend } from './common';
 
-const SERIF = type.screenTitle.fontFamily;
 // Muted stand-ins for photos you can't see yet: a hint of how much is waiting, never the photos themselves.
-const SEALED_TINTS = ['#D9C6B8', '#C9B8C0', '#CFC2A8', '#BFC8C4', '#D6C1B0', '#C4BCCB'];
+const SEALED_TINTS = ['#E9E4DE', '#E3DDD6', '#ECE7E1', '#E1DBD4', '#E7E1DA', '#E4DED8'];
 
 /**
  * Everyone who kept the week, in one sealed envelope: their faces, how many moments are waiting,
@@ -48,7 +47,7 @@ export function SealedEnvelope({ locked, canKeep, actionTitle, onAction }: {
         <View style={styles.tiles}>
           {Array.from({ length: tiles }, (_, i) => (
             <View key={i} style={[styles.tile, { backgroundColor: SEALED_TINTS[i % SEALED_TINTS.length] }]}>
-              {i === tiles - 1 ? <Lock size={16} color="#FFFFFF" strokeWidth={iconStroke} /> : null}
+              {i === tiles - 1 ? <Lock size={16} color={colors.ink3} strokeWidth={iconStroke} /> : null}
             </View>
           ))}
         </View>
@@ -113,23 +112,22 @@ function WaitingFriend({ fw }: { fw: FriendWeek }) {
 
 const styles = StyleSheet.create({
   envelope: {
-    backgroundColor: '#FBF3EC',
-    borderWidth: 1,
-    borderColor: '#EAD7CB',
-    borderRadius: 22,
-    padding: 18,
-    marginBottom: 14,
+    paddingTop: 8,
+    paddingBottom: 22,
+    marginBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineStrong,
   },
   faces: { flexDirection: 'row', justifyContent: 'center', marginBottom: 12 },
-  keptRing: { borderRadius: 26, borderWidth: 2.5, borderColor: colors.accent, padding: 1.5, backgroundColor: '#FBF3EC' },
-  envTitle: { fontFamily: SERIF, fontSize: 21, fontWeight: '600', color: colors.ink, textAlign: 'center' },
+  keptRing: { borderRadius: 26, borderWidth: 2, borderColor: colors.ink, padding: 1.5, backgroundColor: colors.bg },
+  envTitle: { fontSize: 18, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   envSub: { fontSize: 13, color: colors.ink2, textAlign: 'center', marginTop: 4 },
   tiles: { flexDirection: 'row', gap: 5, marginVertical: 14 },
   tile: { flex: 1, aspectRatio: 3 / 4, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  board: { backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 14 },
+  board: { paddingVertical: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairlineStrong },
   boardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.fill, marginTop: 12, marginBottom: 14, overflow: 'hidden' },
-  fill: { height: 4, borderRadius: 2, backgroundColor: colors.accent },
+  fill: { height: 4, borderRadius: 2, backgroundColor: colors.ink },
   ringGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
   waiting: { width: '25%', alignItems: 'center' },
   waitRing: { borderRadius: 26, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.hairlineStrong, padding: 2.5 },

@@ -13,8 +13,8 @@ import { KeepWeekSheet } from '../../components/KeepWeekSheet';
 import {
   Avatar, Card, EmptyState, ErrorNote, Loading, PrimaryButton, Screen, ScreenHeader, TextButton,
 } from '../../components/ui';
+import { WeekBlock } from '../../components/WeekBlock';
 import { WEEK_RATINGS, kindEmoji, kindLabel, ratingMeta, type Week, type WeekReflection } from '../../lib/api';
-import { kindColor } from '../../components/KindTag';
 import {
   peopleForYear, threadsForYear, yearInWeeks, type PersonThread, type Thread,
 } from '../../lib/lookback';
@@ -206,15 +206,12 @@ function daysBetween(a: string, b: string) {
   return (parseISODate(a).getTime() - parseISODate(b).getTime()) / 86_400_000;
 }
 
-const openMoment = (id: string) => router.push({ pathname: '/snippet/[id]', params: { id } });
-
 function TimelineEntry({ entry, onLayout }: { entry: Entry; onLayout?: (e: LayoutChangeEvent) => void }) {
   switch (entry.kind) {
     case 'month':
       return (
         <View style={styles.monthDivider} onLayout={onLayout}>
-          <Text style={styles.monthName}>{entry.label}</Text>
-          <View style={styles.monthRule} />
+          <Text style={styles.monthName}>{entry.label.toUpperCase()}</Text>
         </View>
       );
     case 'week':
@@ -261,7 +258,7 @@ function Threads({ threads }: { threads: Thread[] }) {
             style={({ pressed }) => [{ width: cardW }, pressed && { opacity: 0.85 }]}
             accessibilityLabel={`${t.title}, ${t.snippets.length} moments`}
           >
-            <Collage moments={t.snippets} size={cardW} color={kindColor(t.kind)} />
+            <Collage moments={t.snippets} size={cardW} color={colors.ink3} />
             <Text style={styles.threadTitle} numberOfLines={1}>
               {kindEmoji(t.kind)} {t.title.replace(/ this year$/, '')}
             </Text>
@@ -358,7 +355,7 @@ function WhatYouKeep({ moments }: { moments: Week['snippets'] }) {
                   {kindEmoji(k)} {kindLabel(k)}
                 </Text>
                 <View style={styles.barTrack}>
-                  <View style={[styles.bar, { width: `${(n / max) * 100}%`, backgroundColor: kindColor(k) }]} />
+                  <View style={[styles.bar, { width: `${(n / max) * 100}%`, backgroundColor: colors.ink2 }]} />
                 </View>
                 <Text style={styles.barN}>{n}</Text>
               </Pressable>
@@ -541,7 +538,6 @@ function People({ people }: { people: PersonThread[] }) {
  * week, then its moments as a row of photos. Each photo opens its moment; the dates open the week.
  */
 function WeekEntry({ week }: { week: Week }) {
-  const { width } = useWindowDimensions();
   const [sheet, setSheet] = useState(false);
   const backfill = useMutation({
     mutationFn: (reflection?: WeekReflection) => keepPastWeek(week.weekStart, reflection),
@@ -559,31 +555,25 @@ function WeekEntry({ week }: { week: Week }) {
   const shared = moments.filter((s) => s.visibility === 'friends').length;
   const unshared = week.status === 'draft';
   const meta = ratingMeta(week.rating);
-  const edge = week.rating ? ratingColors[week.rating] : colors.hairlineStrong;
-  const inner = width - gutter * 2 - EDGE_W - EDGE_PAD;
 
   return (
-    <View style={[styles.week, { borderLeftColor: edge }]}>
-      <Pressable
-        onPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
-        style={({ pressed }) => [styles.weekHead, pressed && { opacity: 0.6 }]}
-        accessibilityRole="button"
-        accessibilityLabel={`Week of ${formatWeekRange(week.weekStart)}${meta ? `, ${meta.label.toLowerCase()} week` : ''}`}
-      >
-        <Text style={styles.weekDates}>{formatWeekRange(week.weekStart)}</Text>
-        {meta && week.rating ? (
+    <WeekBlock
+      head={<Text style={styles.weekDates}>{formatWeekRange(week.weekStart)}</Text>}
+      right={
+        meta && week.rating ? (
           <View style={styles.rating}>
             <View style={[styles.ratingDot, { backgroundColor: ratingColors[week.rating] }]} />
             <Text style={styles.ratingText}>{meta.label}</Text>
           </View>
         ) : unshared ? (
           <Text style={styles.ratingText}>Not kept yet</Text>
-        ) : null}
-      </Pressable>
-      {week.line ? <Text style={styles.line}>{week.line}</Text> : null}
-
-      <WeekPhotos moments={moments} width={inner} />
-
+        ) : null
+      }
+      onHeadPress={() => router.push({ pathname: '/week/[weekStart]', params: { weekStart: week.weekStart } })}
+      headLabel={`Week of ${formatWeekRange(week.weekStart)}${meta ? `, ${meta.label.toLowerCase()} week` : ''}`}
+      line={week.line}
+      moments={moments}
+    >
       {unshared ? (
         <TextButton
           title="Keep this week"
@@ -602,56 +592,8 @@ function WeekEntry({ week }: { week: Week }) {
         onKeep={(reflection) => backfill.mutate(reflection)}
         onClose={() => setSheet(false)}
       />
-    </View>
+    </WeekBlock>
   );
-}
-
-/**
- * A week's photos filling the width: one goes wide, two split in half, three make a mosaic
- * (the first large, the other two stacked beside it). Each opens its moment.
- */
-function WeekPhotos({ moments, width }: { moments: Week['snippets']; width: number }) {
-  const g = PHOTO_GAP;
-  let boxes: { w: number; h: number }[];
-  if (moments.length === 1) boxes = [{ w: width, h: Math.round(width * 0.62) }];
-  else if (moments.length === 2) {
-    const w = (width - g) / 2;
-    boxes = [{ w, h: w }, { w, h: w }];
-  } else {
-    const small = (width - g) / 3;
-    const big = width - g - small;
-    boxes = [{ w: big, h: small * 2 + g }, { w: small, h: small }, { w: small, h: small }];
-  }
-  const tile = (i: number) => {
-    const s = moments[i];
-    const { w, h } = boxes[i];
-    return (
-      <Pressable
-        key={s.id}
-        onPress={() => openMoment(s.id)}
-        style={({ pressed }) => [{ width: w, height: h }, pressed && { opacity: 0.85 }]}
-        accessibilityLabel={s.title || 'A moment'}
-      >
-        {s.media[0] ? (
-          <MediaThumb item={s.media[0]} style={{ width: w, height: h }} rounded={10} showPlay={false} />
-        ) : (
-          <View style={[styles.noPhoto, { width: w, height: h }]}>
-            <Text style={styles.noPhotoText} numberOfLines={3}>{s.title || 'A moment'}</Text>
-          </View>
-        )}
-      </Pressable>
-    );
-  };
-  if (!moments.length) return null;
-  if (moments.length >= 3) {
-    return (
-      <View style={[styles.photos, { flexWrap: 'nowrap' }]}>
-        {tile(0)}
-        <View style={{ gap: g }}>{[1, 2].map(tile)}</View>
-      </View>
-    );
-  }
-  return <View style={styles.photos}>{moments.map((_, i) => tile(i))}</View>;
 }
 
 type Tab = 'timeline' | 'threads' | 'insights' | 'calendar';
@@ -688,14 +630,11 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (v: Tab) => void }) {
 
 const GRID_GAP = 10;
 const STICKY_H = 34;
-const PHOTO_GAP = 5;
-const EDGE_W = 3;
-const EDGE_PAD = 12;
 
 const styles = StyleSheet.create({
-  // Month names as quiet dividers between the weeks.
-  monthDivider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, marginBottom: 16 },
-  monthName: { fontFamily: type.screenTitle.fontFamily, fontSize: 26, fontWeight: '600', color: colors.ink, letterSpacing: -0.3 },
+  // Month names as small grey labels between the weeks.
+  monthDivider: { marginTop: 22, marginBottom: 2 },
+  monthName: { fontSize: 12, fontWeight: '600', color: colors.ink2, letterSpacing: 1.2 },
   stickyWrap: { position: 'absolute', top: 0, right: 12 },
   sticky: {
     height: STICKY_H,
@@ -711,31 +650,18 @@ const styles = StyleSheet.create({
     borderColor: colors.hairline,
   },
   stickyText: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  monthRule: { flex: 1, height: 1, backgroundColor: colors.accent, opacity: 0.35 },
-  // The rating colour runs down the week's edge; the gap between weeks is larger than any gap inside one.
-  week: { borderLeftWidth: EDGE_W, paddingLeft: EDGE_PAD, paddingVertical: 2, marginBottom: 30 },
-  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  weekDates: { fontSize: 17, fontWeight: '600', color: colors.ink },
+  weekDates: { fontSize: 16, fontWeight: '600', color: colors.ink },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   ratingDot: { width: 8, height: 8, borderRadius: 4 },
   ratingText: { fontSize: 14, color: colors.ink2 },
-  line: { fontFamily: type.quote.fontFamily, fontSize: 17, lineHeight: 23, color: colors.ink, marginTop: 4 },
-  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: PHOTO_GAP, marginTop: 12 },
-  noPhoto: { borderRadius: 10, backgroundColor: colors.fill, padding: 10, justifyContent: 'flex-end' },
-  noPhotoText: { fontSize: 13, fontWeight: '500', color: colors.ink2 },
-  // Quiet weeks are a centred marker, a different shape from a week, so they never read as a caption.
+  // Quiet weeks are one centred grey line between hairlines, so they never read as a week.
   quiet: {
-    alignSelf: 'center',
-    marginTop: -6,
-    marginBottom: 30,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.hairlineStrong,
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineStrong,
   },
-  quietText: { fontSize: 13, color: colors.ink3 },
+  quietText: { fontSize: 13, color: colors.ink2 },
   quietAdd: { color: colors.accent, fontWeight: '500' },
   tabs: {
     flexDirection: 'row',
@@ -763,8 +689,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.hairline,
   },
   wordRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  word: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.accentSoft },
-  wordText: { fontFamily: type.quote.fontFamily, fontSize: 15, color: colors.accent },
+  word: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.fill },
+  wordText: { fontFamily: type.quote.fontFamily, fontSize: 15, color: colors.ink },
   yearCols: { flexDirection: 'row', gap: COL_GAP, marginTop: 14 },
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: CELL_GAP },
   monthLabel: { width: LABEL_W - CELL_GAP, fontSize: 12, color: colors.ink2, fontWeight: '500' },
@@ -786,8 +712,8 @@ const styles = StyleSheet.create({
   threadCount: { fontSize: 13, color: colors.ink3, marginTop: 2 },
   recapTitle: { fontFamily: type.screenTitle.fontFamily, fontSize: 24, fontWeight: '600', color: colors.ink },
   recapRow: { flexDirection: 'row', gap: GRID_GAP, marginTop: 12 },
-  recapStat: { flex: 1, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.accentSoft },
-  recapN: { fontFamily: type.screenTitle.fontFamily, fontSize: 28, fontWeight: '600', color: colors.accent },
+  recapStat: { flex: 1, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.fill },
+  recapN: { fontFamily: type.screenTitle.fontFamily, fontSize: 28, fontWeight: '600', color: colors.ink },
   recapLabel: { fontSize: 13, color: colors.ink2, marginTop: 2 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   barLabel: { width: 128, fontSize: 14, color: colors.ink },

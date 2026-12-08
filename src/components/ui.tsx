@@ -108,7 +108,8 @@ export function TextButton({ title, onPress, color = colors.accent, disabled, st
   );
 }
 
-const AVATAR_TINTS = ['#EBD9CC', '#E3DDD0', '#DCE2D6', '#E6D5D2', '#DDD8E2', '#D8E0E0'];
+// One neutral tint for every avatar without a photo, so faces don't add colour to the interface.
+const AVATAR_TINTS = ['#E9E4DD'];
 
 export function Avatar({ name, url, size = 40 }: { name: string; url?: string | null; size?: number }) {
   const tint = AVATAR_TINTS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_TINTS.length];
@@ -184,7 +185,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 16, marginBottom: 20 },
   largeTitle: { fontSize: 40, lineHeight: 46, letterSpacing: -0.8 },
-  subline: { marginTop: 4, color: colors.accent, fontWeight: '500', letterSpacing: 0.2 },
+  subline: { marginTop: 4, color: colors.ink2, fontWeight: '500', letterSpacing: 0.2 },
   dashed: {
     borderRadius: radius.lg,
     borderWidth: 1.25,

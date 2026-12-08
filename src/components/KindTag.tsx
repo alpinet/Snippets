@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { colors } from '../theme';
 import { isBuiltinKind, kindEmoji, kindLabel, type BuiltinKind, type MomentKind } from '../lib/api';
 
 // One color per kind, so a glance at a card says what kind of moment it was.
@@ -26,12 +27,15 @@ export function kindColor(k: MomentKind): string {
 /** A light wash of the kind's color, for backgrounds. */
 export const kindTint = (k: MomentKind) => `${kindColor(k)}1F`;
 
-/** A small, quiet tag: emoji and name in the kind's color on a faint wash of it. */
+/**
+ * A small, quiet tag: the emoji carries the kind, the name is plain grey on a neutral fill.
+ * (The interface stays neutral so the photos carry the colour; kindColor is kept for charts.)
+ */
 export function KindTag({ kind }: { kind: MomentKind }) {
   return (
-    <View style={[styles.tag, { backgroundColor: kindTint(kind) }]}>
+    <View style={styles.tag}>
       <Text style={styles.emoji}>{kindEmoji(kind)}</Text>
-      <Text style={[styles.label, { color: kindColor(kind) }]} numberOfLines={1}>{kindLabel(kind)}</Text>
+      <Text style={styles.label} numberOfLines={1}>{kindLabel(kind)}</Text>
     </View>
   );
 }
@@ -39,8 +43,8 @@ export function KindTag({ kind }: { kind: MomentKind }) {
 const styles = StyleSheet.create({
   tag: {
     flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '100%',
-    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6,
+    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.fill,
   },
   emoji: { fontSize: 10 },
-  label: { fontSize: 11.5, fontWeight: '600', flexShrink: 1 },
+  label: { fontSize: 11.5, fontWeight: '600', flexShrink: 1, color: colors.ink2 },
 });

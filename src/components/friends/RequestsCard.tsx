@@ -1,10 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { X } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { api, type FriendRequest } from '../../lib/api';
 import { invalidateFriends } from '../../lib/queries';
-import { colors, iconStroke, type } from '../../theme';
+import { colors, type } from '../../theme';
 import { Avatar, TextButton } from '../ui';
 
 /** Incoming friend requests, at the top of Friends, answerable right there. */
@@ -17,11 +16,8 @@ export function RequestsCard({ incoming }: { incoming: FriendRequest[] }) {
   return (
     <View style={styles.requests}>
       <View style={styles.requestsHead}>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{incoming.length}</Text>
-        </View>
-        <Text style={[type.cardTitle, { flex: 1 }]}>
-          {incoming.length === 1 ? 'Friend request' : 'Friend requests'}
+        <Text style={styles.label}>
+          {incoming.length === 1 ? 'FRIEND REQUEST' : `FRIEND REQUESTS · ${incoming.length}`}
         </Text>
         {incoming.length > shown.length ? (
           <TextButton title="See all" onPress={() => router.push('/friends/manage')} />
@@ -37,15 +33,15 @@ export function RequestsCard({ incoming }: { incoming: FriendRequest[] }) {
           <Pressable
             onPress={() => respond.mutate({ id: r.id, accept: false })}
             disabled={respond.isPending}
-            style={styles.decline}
+            hitSlop={8}
             accessibilityLabel={`Decline ${r.profile.displayName}`}
           >
-            <X size={16} color={colors.ink2} strokeWidth={iconStroke} />
+            <Text style={styles.declineText}>Decline</Text>
           </Pressable>
           <Pressable
             onPress={() => respond.mutate({ id: r.id, accept: true })}
             disabled={respond.isPending}
-            style={styles.accept}
+            hitSlop={8}
             accessibilityLabel={`Accept ${r.profile.displayName}`}
           >
             <Text style={styles.acceptText}>Accept</Text>
@@ -57,12 +53,15 @@ export function RequestsCard({ incoming }: { incoming: FriendRequest[] }) {
 }
 
 const styles = StyleSheet.create({
-  requests: { marginBottom: 16, padding: 16, borderRadius: 20, backgroundColor: colors.accentSoft },
-  requestsHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { color: colors.accentInk, fontSize: 12, fontWeight: '700' },
+  requests: {
+    marginBottom: 8,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairlineStrong,
+  },
+  requestsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+  label: { fontSize: 12, fontWeight: '600', color: colors.ink2, letterSpacing: 1.2 },
   requestRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  decline: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
-  accept: { paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: colors.accent, justifyContent: 'center' },
-  acceptText: { color: colors.accentInk, fontSize: 14, fontWeight: '600' },
+  declineText: { fontSize: 15, color: colors.ink2, marginRight: 8 },
+  acceptText: { fontSize: 15, color: colors.accent, fontWeight: '600' },
 });
