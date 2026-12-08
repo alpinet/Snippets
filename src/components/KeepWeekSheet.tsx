@@ -35,7 +35,7 @@ export function KeepWeekSheet({
 
           <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 22 }}>
             <WeekReflectionFields value={reflection} onChange={setReflection} />
-            <Text style={[type.small, { marginTop: 6, color: colors.ink2 }]}>Only you will see this, on your Lookback.</Text>
+            <Text style={[type.small, { marginTop: 6, color: colors.ink2 }]}>Your rating is just for you. Friends who keep this week see what you write, next to the moments you share.</Text>
           </ScrollView>
 
           <PrimaryButton title={action} onPress={() => onKeep(reflection)} loading={loading} style={{ marginTop: 22 }} />

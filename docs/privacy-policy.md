@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: December 1, 2026_
+_Last updated: December 7, 2026_
 
 Snippets is a private weekly journal: a few moments from your week, kept for yourself and, if you choose, shared with a few close friends. This policy explains what we collect, why, and the choices you have. We've tried to keep it short and plain.
 
@@ -13,7 +13,7 @@ Snippets is a private weekly journal: a few moments from your week, kept for you
 ## What we collect
 - **Account details:** your email address, or the identifier from Sign in with Apple or Google, plus the display name, username and optional profile photo you choose.
 - **Your moments:** the photos and short videos you add, and the titles, reflections, kinds, tags, reactions and comments you write. We store compressed copies on our servers so your archive survives a lost phone. We never read the rest of your photo library; you pick each photo yourself.
-- **Your weekly reflections:** the rating and note you add when you keep a week. These are only ever visible to you.
+- **Your weekly reflections:** the rating and the few words you add when you keep a week. The rating is only ever visible to you.
 - **Who you're friends with,** and the friend requests and nudges you send and receive.
 - **Your timezone,** so that “Sunday” means your Sunday.
 - **A push notification token,** if you allow notifications.
@@ -23,7 +23,8 @@ Snippets is a private weekly journal: a few moments from your week, kept for you
 We don't collect your location, contacts or advertising identifiers, we don't use advertising or third-party analytics SDKs, and we don't track you across other apps or websites.
 
 ## Who can see what
-- **“Just for me” moments,** their photos and videos, and all of your weekly reflections are visible only to you.
+- **“Just for me” moments,** their photos and videos, and your weekly ratings are visible only to you.
+- **Your few words about a week** are seen by friends who kept that same week, next to the moments you shared from it. A week where everything is “Just for me” keeps its words to itself too.
 - **Shared moments** are visible only to people you've mutually added as friends, and a friend sees them only after keeping that same week themselves.
 - **Your profile** (display name, username and photo) can be seen by other Snippets users who search for your username or receive your invite. Nothing else about you is public.
 - **Images you choose to share,** such as a monthly recap card, leave Snippets when you share them, and the app you share them to has its own privacy policy.

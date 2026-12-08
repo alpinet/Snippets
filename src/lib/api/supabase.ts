@@ -602,11 +602,16 @@ export class SupabaseApi implements Api {
     }[];
     const unlockedIds = statuses.filter((s) => s.unlocked).map((s) => s.friend_id);
     let snippets: Snippet[] = [];
+    let lines: { user_id: string; line: string }[] = [];
     if (unlockedIds.length) {
-      const { data, error } = await this.sb
-        .from('snippets').select(SNIPPET_COLS).eq('week_start', weekStart).in('user_id', unlockedIds);
-      fail(error);
-      snippets = await this.hydrateSnippets((data ?? []) as unknown as SnippetRow[]);
+      const [snips, linesRes] = await Promise.all([
+        this.sb.from('snippets').select(SNIPPET_COLS).eq('week_start', weekStart).in('user_id', unlockedIds),
+        this.sb.rpc('friends_week_lines', { wk: weekStart }),
+      ]);
+      fail(snips.error);
+      fail(linesRes.error);
+      snippets = await this.hydrateSnippets((snips.data ?? []) as unknown as SnippetRow[]);
+      lines = (linesRes.data ?? []) as { user_id: string; line: string }[];
     }
     return friends.map((friend) => {
       const st = statuses.find((s) => s.friend_id === friend.id);
@@ -617,6 +622,7 @@ export class SupabaseApi implements Api {
         nudged: !!st?.nudged,
         unlocked: !!st?.unlocked,
         snippets: snippets.filter((s) => s.userId === friend.id),
+        line: lines.find((l) => l.user_id === friend.id)?.line ?? null,
       };
     });
   }
@@ -634,7 +640,7 @@ export class SupabaseApi implements Api {
         weekStart: row.week_start as string,
         status: row.status as WeekStatus,
         publishedAt: row.published_at as string | null,
-        line: null, // weekly reflections and ratings are owner-only
+        line: null, // the week's line shows on the Friends tab (friendsWeek); ratings stay owner-only
         rating: null,
         snippets: snippets.filter((x) => x.weekStart === row.week_start),
       }))

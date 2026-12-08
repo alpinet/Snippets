@@ -141,14 +141,14 @@ export const WEEK_RATINGS: { value: WeekRating; label: string; prompt: string; p
 export const isWeekRating = (r: unknown): r is WeekRating => WEEK_RATINGS.some((x) => x.value === r);
 export const ratingMeta = (r: WeekRating | null | undefined) => WEEK_RATINGS.find((x) => x.value === r);
 
-/** Your look back on a whole week: how it was and what made it that way. Never shown to anyone else. */
+/** Your look back on a whole week: how it was (private) and what made it that way (seen by friends who kept the week). */
 export type WeekReflection = { line: string; rating: WeekRating | null };
 
 export type Week = {
   weekStart: ISODate;
   status: WeekStatus;
   publishedAt: string | null;
-  /** Your private reflection on the week ("what made it good?"). Never shown to anyone else. */
+  /** Your line about the week ("what made it good?"). Friends who kept the same week see it next to your shared moments. */
   line: string | null;
   /** How the week was. Private, like the line. */
   rating: WeekRating | null;
@@ -165,6 +165,8 @@ export type FriendWeek = {
   nudged: boolean;
   unlocked: boolean;
   snippets: Snippet[];
+  /** What they wrote about the week when they kept it, once you can see that week. Never their rating. */
+  line: string | null;
 };
 
 export type FriendRequest = { id: string; profile: Profile; direction: 'incoming' | 'outgoing' };

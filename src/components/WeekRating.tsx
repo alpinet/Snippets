@@ -58,7 +58,7 @@ export function WeekReflectionFields({ value, onChange }: { value: WeekReflectio
       <TextInput
         value={value.line}
         onChangeText={(line) => onChange({ ...value, line })}
-        placeholder="A few words, just for you."
+        placeholder="A few words about your week."
         placeholderTextColor={colors.ink3}
         style={[styles.input, type.reflection]}
         multiline

@@ -202,6 +202,24 @@ function seed(): DB {
     }
   }
 
+  // Friends talk on each other's moments too, so a friend's week has a conversation to sample.
+  const CHATTER = ['obsessed with this', 'wait where is this', 'so jealous', 'this made my day', 'need the details', 'iconic'];
+  const people = ['sarah', 'mike', 'jess', 'priya'];
+  db.snippets
+    .filter((s) => s.userId !== ME && s.visibility === 'friends' && s.weekStart < cw)
+    .forEach((s, i) => {
+      if (i % 2) return;
+      const who = people.filter((p) => p !== s.userId).slice(0, 1 + (i % 3));
+      who.forEach((p, j) => {
+        db.comments.push({
+          id: uid(), snippetId: s.id, userId: p, body: CHATTER[(i + j) % CHATTER.length], createdAt: `${addDays(s.weekStart, 6)}T2${j}:00:00Z`,
+        });
+        if (!db.reactions.some((r) => r.snippetId === s.id && r.userId === p)) {
+          db.reactions.push({ snippetId: s.id, userId: p, kind: (['heart', 'laugh', 'wow'] as const)[(i + j) % 3] });
+        }
+      });
+    });
+
   // Lookback: kinds on some of my moments, a few looking-back notes, weekly lines, a month pick.
   const KINDS: MomentKind[] = ['small_joy', 'first_time', 'proud_of', 'people', 'hard_but_worth_it', 'first_time'];
   const mineKept = db.snippets
@@ -237,6 +255,20 @@ function seed(): DB {
       if (i % 3 !== 2) db.weekLines.push({ userId: ME, weekStart: w.weekStart, line: LINES[i % LINES.length] });
     });
   db.weekLines.push({ userId: 'sarah', weekStart: lw, line: 'Ramen and long walks.' });
+  // Friends' own lines about their weeks, which you see once you've kept the same week.
+  const FRIEND_LINES = [
+    'Busy, but I made time for the good stuff.',
+    'Quiet week. Needed it.',
+    'Said yes to every plan and I’m tired.',
+    'Back in the routine, finally.',
+    'Small wins all week.',
+  ];
+  db.weeks
+    .filter((w) => w.userId !== ME && w.status !== 'draft')
+    .forEach((w, i) => {
+      if (db.weekLines.some((l) => l.userId === w.userId && l.weekStart === w.weekStart)) return;
+      if (i % 4 !== 3) db.weekLines.push({ userId: w.userId, weekStart: w.weekStart, line: FRIEND_LINES[i % FRIEND_LINES.length] });
+    });
 
   // Two months back already has its pick.
   const pickFrom = mineKept.find((s) => monthKey(s.happenedOn) < monthKey(addDays(t, -31)));
@@ -804,6 +836,8 @@ export class DemoApi implements Api {
             snippets: unlocked
               ? snippets.sort((a, b) => a.happenedOn.localeCompare(b.happenedOn)).map((s) => this.snippet(s))
               : [],
+            // Their line about the week, once you can see it; the rating stays theirs.
+            line: unlocked && snippets.length ? (db.weekLines.find((l) => l.userId === id && l.weekStart === weekStart)?.line?.trim() || null) : null,
           };
         })
         .sort((a, b) => a.friend.displayName.localeCompare(b.friend.displayName)),
@@ -819,7 +853,7 @@ export class DemoApi implements Api {
           weekStart: w.weekStart,
           status: w.status,
           publishedAt: w.publishedAt,
-          line: null, // weekly reflections and ratings are owner-only
+          line: null, // the week's line shows on the Friends tab (friendsWeek); ratings stay owner-only
           rating: null,
           snippets: db.snippets
             .filter((s) => s.userId === friendId && s.weekStart === w.weekStart && s.visibility === 'friends')

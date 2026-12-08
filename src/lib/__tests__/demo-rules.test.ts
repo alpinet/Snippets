@@ -179,3 +179,15 @@ test('account shows how you signed in', async () => {
   expect((await api.account()).email).toBe('new@b.co');
   await expect(api.updatePassword('short')).rejects.toThrow();
 });
+
+test('a friend’s line about the week shows once you keep yours; their rating never does', async () => {
+  toSunday();
+  const wk = currentWeekStart();
+  const before = (await api.friendsWeek(wk)).find((f) => f.friend.id === 'mike')!;
+  expect(before.line).toBeNull();
+  await api.publishWeek(wk);
+  const after = (await api.friendsWeek(wk)).find((f) => f.friend.id === 'mike')!;
+  expect(after).not.toHaveProperty('rating');
+  // Friends' weeks with no shared moments never carry a line.
+  for (const f of await api.friendsWeek(wk)) if (!f.snippets.length) expect(f.line).toBeNull();
+});
